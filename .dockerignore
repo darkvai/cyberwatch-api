@@ -1,0 +1,30 @@
+# Dependencies & build caches
+node_modules
+npm-debug.log*
+.npm
+
+# Secrets & local env files (injected at runtime via docker-compose env_file)
+.env
+.env.*
+!.env.example
+
+# Tests, load scripts & coverage
+tests
+coverage
+.jest
+
+# Docker & pipeline configs mounted separately
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+logstash
+
+# Version control, docs & IDE files
+.git
+.gitignore
+docs
+*.md
+.vscode
+.idea
+.DS_Store
+Thumbs.db

@@ -4,17 +4,23 @@ const publicUsers = express.Router();
 const {requireAuth} = require('../middleware/authMiddleware.js');
 const {login_post} = require('../controllers/authController.js');
 const {createAnalyst} = require('../controllers/analystController.js');
-
+const { RedisStore } = require('rate-limit-redis');
+const { redis } = require('../config/redis');
 const rateLimit = require('express-rate-limit');
 
 
 const loginLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 5, // Limit each IP to 5 login requests per window
-    message: { error: 'Too many login attempts from this IP, please try again after 15 minutes' },
-    standardHeaders: true, 
-    legacyHeaders: false, 
-    skip: () => process.env.NODE_ENV === 'test',
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  limit: 5,
+  message: { error: 'Too many login attempts from this IP, please try again after 15 minutes' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: false,
+  skip: () => process.env.NODE_ENV === 'test' && process.env.TEST_RATE_LIMIT !== 'true',
+  store: new RedisStore({
+    prefix: 'cw:rl:login:',
+    sendCommand: (command, ...args) => redis.call(command, ...args),
+  }),
 });
 
 

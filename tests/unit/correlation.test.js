@@ -1,5 +1,6 @@
 const correlationEngine = require('../../src/services/correlationEngine');
 const incidentService = require('../../src/services/incidentService');
+const {closeRedis} = require("../../src/config/redis");
 
 jest.mock('../../src/services/incidentService');
 
@@ -11,6 +12,11 @@ describe('Correlation Engine Sliding Window', () => {
 
     afterEach(() => {
         jest.useRealTimers();
+    });
+    afterAll(async () => {
+        
+        await closeRedis();
+
     });
 
     test('triggers T1110 on 5th Auth_Failure within 2 minutes', async () => {

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   mongodb:
     image: mongo:latest
@@ -9,6 +7,27 @@ services:
       - "27017:27017"
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - soc-network
+
+  redis:
+    image: redis:8-alpine
+    container_name: cyberwatch-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     networks:
       - soc-network
 
@@ -18,26 +37,35 @@ services:
     restart: always
     ports:
       - "5500:5000"
-    env:
-      -.env
+    env_file:
+      - .env
+    environment:
+      PORT: 5000
+      REDIS_URL: redis://redis:6379
+      MONGO_URI: mongodb://mongodb:27017/cyberwatch
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - soc-network
 
-    logstash:
-      image: docker.elastic.co/logstash/logstash:8.13.0
-      container_name: cyberwatch-logstash
-      environment:
-        - LS_JAVA_OPTS=-Xms512m -Xmx512m # Keep memory footprint low
-      volumes:
-        # Mount your local config file directly into the container
-        - ./logstash/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
-      ports:
-        - "5044:5044" # Open this port if you want external Winlogbeat agents to send data here
-      depends_on:
-        - backend
-
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.13.0
+    container_name: cyberwatch-logstash
+    environment:
+      - LS_JAVA_OPTS=-Xms512m -Xmx512m # Keep memory footprint low
+      - XPACK_MONITORING_ENABLED=false
+      - CYBERWATCH_API_KEY=${CYBERWATCH_API_KEY}
+    volumes:
+      - ./logstash/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    ports:
+      - "5044:5044" # Open this port for external Winlogbeat agents
+    depends_on:
+      - backend
+    networks:
+      - soc-network
 volumes:
   mongo_data:
 
