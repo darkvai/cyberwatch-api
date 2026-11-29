@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const ApiKey = require('../models/ApiKey');
+const {verifyApiKey} = require('../services/apiKeyService');
 
 exports.requireApiKey = async (req, res, next) => {
     const authHeader = req.headers.authorization;
@@ -9,17 +9,14 @@ exports.requireApiKey = async (req, res, next) => {
     }
 
     const rawKey = authHeader.split(' ')[1];
+    if (!rawKey) {
+        return res.status(401).json({ error: 'Unauthorized: Invalid or missing API Key.' });
+    }
 
     try {
-        
-        const incomingHash = crypto.createHash('sha256').update(rawKey).digest('hex');
-        
+                
 
-        const validKey = await ApiKey.findOne({ 
-            key_hash: incomingHash, 
-            revoked_at: null 
-        });
-
+        const validKey = await verifyApiKey(rawKey);
         if (!validKey) {
             return res.status(401).json({ error: 'Unauthorized: Invalid or missing API Key.' });
         }

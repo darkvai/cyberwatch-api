@@ -3,6 +3,7 @@ process.env.ORIGIN = process.env.ORIGIN || 'http://localhost:3000';
 
 const request = require('supertest');
 const mongoose = require('mongoose');
+const {closeRedis}= require('../../src/config/redis');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 const app = require('../../app');
@@ -26,6 +27,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await mongoose.disconnect();
+    await closeRedis();
     if (mongoServer) {
         await mongoServer.stop();
     }

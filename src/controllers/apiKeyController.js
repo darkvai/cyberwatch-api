@@ -30,3 +30,20 @@ exports.listKeys = async (req, res) => {
         res.status(500).json({ error: 'Failed to retrieve keys.' });
     }
 };
+
+// DELETE /v1/cyberwatch/admin/api-keys/:id
+exports.revokeKey = async (req, res) => {
+    try {
+        const revoked = await apiKeyService.revokeApiKey(req.params.id);
+        if (!revoked) {
+            return res.status(404).json({ error: 'API key not found.' });
+        }
+        res.status(200).json({
+            message: 'API key revoked and evicted from cache.',
+            id: revoked._id,
+            prefix: revoked.key_prefix
+        });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to revoke key.' });
+    }
+};

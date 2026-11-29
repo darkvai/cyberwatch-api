@@ -22,9 +22,12 @@ const logEventSchema = new Schema({
     command_line: { 
         type: String,
          default: null 
-        }
+        },
+    
 }, { 
     timestamps: true 
 });
+
+logEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 604800})
 
 module.exports = mongoose.model('logEvent', logEventSchema);

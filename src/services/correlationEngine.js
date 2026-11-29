@@ -1,16 +1,30 @@
-// services/correlationEngine.js
+// src/services/correlationEngine.js
 const rules = require('../config/correlationRules');
 const incidentService = require('./incidentService');
+const { redis, isRedisReady } = require('../config/redis');
 
-// Key format: `${rule.id}:${assetId}` -> Array of { time, logId }
-// Abstracted here so you can swap this Map for Redis ZSETs later
-const windowStore = new Map();
+// Fail-open fallback if Redis is temporarily unavailable
+const fallbackWindowStore = new Map();
+
+function evaluateInMemoryFallback(key, now, savedLog, rule) {
+    const entries = fallbackWindowStore.get(key) || [];
+    entries.push({ time: now, logId: savedLog._id });
+
+    const activeEntries = entries.filter((e) => now - e.time <= rule.windowMs);
+    if (activeEntries.length >= rule.threshold) {
+        fallbackWindowStore.delete(key);
+        return activeEntries.map((e) => e.logId);
+    }
+
+    fallbackWindowStore.set(key, activeEntries);
+    return null;
+}
 
 exports.evaluate = async (savedLog, assetId) => {
     const now = Date.now();
 
     // Find all rules that care about this specific event_type
-    const matchingRules = rules.filter(r => r.matchEvent === savedLog.event_type);
+    const matchingRules = rules.filter((r) => r.matchEvent === savedLog.event_type);
     if (matchingRules.length === 0) return;
 
     for (const rule of matchingRules) {
@@ -19,22 +33,47 @@ exports.evaluate = async (savedLog, assetId) => {
             continue;
         }
 
-        const key = `${rule.id}:${assetId}`;
-        const entries = windowStore.get(key) || [];
+        // Fast path: single-event rules (e.g. T1059.001) skip Redis entirely
+        if (rule.threshold <= 1) {
+            await incidentService.createOrDedupeSystemIncident({
+                rule,
+                savedLog,
+                assetId,
+                logIds: [savedLog._id]
+            });
+            continue;
+        }
 
-        // 1. Add current event and prune anything outside the sliding window
-        entries.push({ time: now, logId: savedLog._id });
-        const activeEntries = entries.filter(e => now - e.time <= rule.windowMs);
-        windowStore.set(key, activeEntries);
+        const redisKey = `cw:win:${rule.id}:${String(assetId)}`;
+        const member = savedLog._id != null
+            ? String(savedLog._id)
+            : `${now}:${Math.random().toString(36).slice(2, 10)}`;
 
-        // 2. Check threshold
-        if (activeEntries.length >= rule.threshold) {
-            const triggeringLogIds = activeEntries.map(e => e.logId);
+        let triggeringLogIds = null;
 
-            // Clear the window immediately to reset the counter
-            windowStore.delete(key);
+        if (isRedisReady()) {
+            try {
+                const [triggered, , logIds] = await redis.evaluateSlidingWindow(
+                    redisKey,
+                    now,
+                    rule.windowMs,
+                    member,
+                    rule.threshold
+                );
+                if (triggered === 1) {
+                    triggeringLogIds = logIds;
+                }
+            } catch (err) {
+                if (process.env.NODE_ENV !== 'test') {
+                    console.error('[CorrelationEngine] Redis fallback triggered:', err.message);
+                }
+                triggeringLogIds = evaluateInMemoryFallback(redisKey, now, savedLog, rule);
+            }
+        } else {
+            triggeringLogIds = evaluateInMemoryFallback(redisKey, now, savedLog, rule);
+        }
 
-            // 3. Delegate dedup + creation to incidentService
+        if (triggeringLogIds) {
             await incidentService.createOrDedupeSystemIncident({
                 rule,
                 savedLog,
@@ -42,5 +81,12 @@ exports.evaluate = async (savedLog, assetId) => {
                 logIds: triggeringLogIds
             });
         }
+    }
+};
+
+exports.resetState = async () => {
+    fallbackWindowStore.clear();
+    if (process.env.NODE_ENV === 'test' && isRedisReady()) {
+        await redis.flushdb();
     }
 };
