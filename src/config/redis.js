@@ -61,6 +61,7 @@ local count = redis.call('ZCARD', key)
 
 if count >= threshold then
   local logIds = redis.call('ZRANGE', key, 0, -1)
+  redis.call('DEL', key)
   return { 1, count, logIds }
 end
 
