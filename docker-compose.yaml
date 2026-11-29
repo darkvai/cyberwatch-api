@@ -63,7 +63,8 @@ services:
     ports:
       - "5044:5044" # Open this port for external Winlogbeat agents
     depends_on:
-      - backend
+      backend:
+          condition: service_healthy
     networks:
       - soc-network
 volumes:

@@ -41,34 +41,50 @@ exports.addIncident = async (data,analyst_id) =>{
  * Uses the partial unique index (asset_id + rule_id where status ∈ [Open, In Progress, Escalated]).
  */
 exports.createOrDedupeSystemIncident = async ({ rule, savedLog, assetId, logIds }) => {
-    const existingIncident = await Incident.findOne({
+    const openFilter = {
         asset_id: assetId,
         rule_id: rule.id,
         status: { $in: ['Open', 'In Progress', 'Escalated'] }
-    });
+    };
 
-    if (existingIncident) {
-        existingIncident.related_logs.push(...logIds);
-        existingIncident.alert_count = (existingIncident.alert_count || 1) + 1;
-        existingIncident.last_seen = new Date();
-        await existingIncident.save();
-        return existingIncident;
+    const atomicUpdate = {
+        $inc: { alert_count: 1 },
+        $addToSet: { related_logs: { $each: logIds } },
+        $set: { last_seen: new Date() }
+    };
+
+    // 1. Fast atomic dedupe path (zero lost increments under concurrent bursts)
+    const updated = await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
+        returnDocument: 'after'
+    });
+    if (updated) {
+        return updated;
     }
 
-    // No active ticket – create a new one (pre-save hook calculates SLA)
-    return await Incident.create({
-        title: `[${rule.mitre}] ${rule.name} on ${savedLog.hostname}`,
-        description: `Detected ${rule.threshold} ${rule.matchEvent} events within ${rule.windowMs / 1000}s.`,
-        rule_id: rule.id,
-        severity: rule.severity,
-        assigned_tier: rule.assignedTier,
-        asset_id: assetId,
-        related_logs: logIds,
-        status: 'Open',
-        alert_count: 1,
-        last_seen: new Date(),
-        tags: rule.tags || []
-    });
+    // 2. No active ticket – create a new one (triggers pre-save hook for sla_deadline)
+    try {
+        return await Incident.create({
+            title: `[${rule.mitre}] ${rule.name} on ${savedLog.hostname}`,
+            description: `Detected ${rule.threshold} ${rule.matchEvent} events within ${rule.windowMs / 1000}s.`,
+            rule_id: rule.id,
+            severity: rule.severity,
+            assigned_tier: rule.assignedTier,
+            asset_id: assetId,
+            related_logs: logIds,
+            status: 'Open',
+            alert_count: 1,
+            last_seen: new Date(),
+            tags: rule.tags || []
+        });
+    } catch (err) {
+        // 3. Wave-1 create race: another worker inserted the open ticket first -> atomically merge into it
+        if (err.code === 11000) {
+            return await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
+                returnDocument: 'after'
+            });
+        }
+        throw err;
+    }
 };
 
 

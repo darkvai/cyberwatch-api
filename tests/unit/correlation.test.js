@@ -5,6 +5,11 @@ const {closeRedis} = require("../../src/config/redis");
 jest.mock('../../src/services/incidentService');
 
 describe('Correlation Engine Sliding Window', () => {
+
+    beforeEach(async () => {
+  await correlationEngine.resetState();
+});
+
     beforeEach(() => {
         jest.clearAllMocks();
         jest.useFakeTimers();
@@ -13,19 +18,15 @@ describe('Correlation Engine Sliding Window', () => {
     afterEach(() => {
         jest.useRealTimers();
     });
-    afterAll(async () => {
-        
-        await closeRedis();
 
-    });
 
     test('triggers T1110 on 5th Auth_Failure within 2 minutes', async () => {
         const assetId = 'asset-1';
         const log = { _id: 'log-1', hostname: 'PC-1', event_type: 'Auth_Failure' };
 
         for (let i = 0; i < 4; i++) {
-            await correlationEngine.evaluate(log, assetId);
-        }
+  await correlationEngine.evaluate({ ...log, _id: `log-t1110-${i}` }, assetId);
+}
         expect(incidentService.createOrDedupeSystemIncident).not.toHaveBeenCalled();
 
         await correlationEngine.evaluate(log, assetId);
@@ -37,8 +38,8 @@ describe('Correlation Engine Sliding Window', () => {
         const log = { _id: 'log-2', hostname: 'PC-2', event_type: 'Auth_Failure' };
 
         for (let i = 0; i < 4; i++) {
-            await correlationEngine.evaluate(log, assetId);
-        }
+  await correlationEngine.evaluate({ ...log, _id: `log-t1110-${i}` }, assetId);
+}
 
         // Fast-forward 3 minutes so the first 4 events drop out of the window
         jest.advanceTimersByTime(3 * 60 * 1000);
@@ -100,15 +101,15 @@ describe('Correlation Engine Sliding Window', () => {
 
         // Trigger once (5 events)
         for (let i = 0; i < 5; i++) {
-            await correlationEngine.evaluate(log, assetId);
+            await correlationEngine.evaluate({ ...log, _id: `log-t1110-${i}` }, assetId);
         }
         expect(incidentService.createOrDedupeSystemIncident).toHaveBeenCalledTimes(1);
 
         // After trigger the window is cleared – 4 more should NOT trigger
         jest.clearAllMocks();
         for (let i = 0; i < 4; i++) {
-            await correlationEngine.evaluate(log, assetId);
+            await correlationEngine.evaluate({ ...log, _id: `log-t1110-after-${i}` }, assetId);
         }
-        expect(incidentService.createOrDedupeSystemIncident).not.toHaveBeenCalled();
-    });
+    expect(incidentService.createOrDedupeSystemIncident).not.toHaveBeenCalled();
+});
 });
