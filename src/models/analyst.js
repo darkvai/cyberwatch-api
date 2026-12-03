@@ -13,7 +13,8 @@ const analystSchema = new Schema({
     },
     password:{
       type:String,
-      required: true  
+      required: true ,
+      select : false   //Avoid sensitve info leak when querying;
     },
     role: {
         type: String,

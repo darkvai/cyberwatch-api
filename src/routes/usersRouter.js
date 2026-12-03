@@ -1,11 +1,10 @@
 const express = require('express');
-const path = require('path');
-const publicUsers = express.Router();
-const {requireAuth,requireRole} = require('../middleware/authMiddleware.js');
-const {login_post} = require('../controllers/authController.js');
+const usersRouter= express.Router();
+const {requireAuth} = require('../middleware/authMiddleware.js');
+const {login_post,logout_post} = require('../controllers/authController.js');
 const {createAnalyst} = require('../controllers/analystController.js');
 const { RedisStore } = require('rate-limit-redis');
-const { redis } = require('../config/redis');
+const { redis } = require('../config/redis.js');
 const rateLimit = require('express-rate-limit');
 
 
@@ -26,20 +25,17 @@ const loginLimiter = rateLimit({
 
 
 
-publicUsers.post('/login',loginLimiter ,login_post);
-publicUsers.post('/register',createAnalyst);
+usersRouter.post('/login',loginLimiter ,login_post);
+usersRouter.post('/register',createAnalyst);
 
-publicUsers.get('/logout',(req,res)=>{
-    res.clearCookie('jwt'); 
-    res.redirect('/');
-});
+usersRouter.post('/logout',logout_post);
 
 // === PROTECTED ROUTES (Cookie Required) ===
 
 
-publicUsers.get('/me',requireAuth,(req,res)=>{
+usersRouter.get('/me',requireAuth,(req,res)=>{
     // We update this to use the JWT payload attached by the middleware
     res.json({logged_in: true, user: req.analyst });
 });
 
-module.exports = publicUsers;
+module.exports = usersRouter;

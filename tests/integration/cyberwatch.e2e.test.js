@@ -1,4 +1,3 @@
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'e2e-test-jwt-secret';
 process.env.ORIGIN = process.env.ORIGIN || 'http://localhost:3000';
 
 const request = require('supertest');
@@ -99,8 +98,9 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
         test('GET /me returns authenticated user and rejects unauthenticated requests', async () => {
             const unauth = await request(app).get(`${BASE}/me`);
             expect(unauth.status).toBe(401);
-
+            
             const auth = await l3Agent.get(`${BASE}/me`);
+
             expect(auth.status).toBe(200);
             expect(auth.body.logged_in).toBe(true);
             expect(auth.body.user.role).toBe('L3');
@@ -248,10 +248,10 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
 
     // ── 4. Logout ─────────────────────────────────────────────────────────
     describe('Session Logout', () => {
-        test('GET /logout clears jwt cookie and redirects', async () => {
-            const res = await l1Agent.get(`${BASE}/logout`);
-            expect(res.status).toBe(302);
-            expect(res.headers['set-cookie'][0]).toMatch(/jwt=;/);
+        test('POST /logout clears sid cookie and invalidates session', async () => {
+            const res = await l1Agent.post(`${BASE}/logout`);
+            expect(res.status).toBe(200);
+            expect(res.headers['set-cookie'][0]).toMatch(/sid=;/);
         });
     });
 });

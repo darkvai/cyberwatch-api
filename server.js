@@ -1,6 +1,5 @@
 // server.js
 require('dotenv').config();
-const { connect } = require('mongoose');
 const connectDB = require('./src/config/NoSQLconnection.js');
 const app = require('./app.js');
 

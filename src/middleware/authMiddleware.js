@@ -1,23 +1,45 @@
-const jwt = require('jsonwebtoken');
 
-const requireAuth = (req,res,next) =>{
-    const token = req.cookies?.jwt;
-    if(token){
-        jwt.verify(token,process.env.JWT_SECRET, (err, decodedToken) =>{
-            if(err) {
-                console.log('Verification Failed:',err.message);
-                return res.status(401).json({error : 'Unauthorized'})
-            } else {
-                req.analyst = decodedToken;
-                next();
+const { redis, isRedisReady } = require('../config/redis');
+
+
+const SESSION_PREFIX = 'cw:session:';
+
+const requireAuth = async (req,res,next) =>{
+    //extracting session ID from cookies.
+    const sessionID = req.cookies?.sid;
+    if(isRedisReady()){ 
+        if (!sessionID) {
+        return res.status(401).json({ error: 'Unauthorized: No session provided' });
+    }
+        try{
+            //Querying session data from redis Cache.
+            let session_raw = await redis.get(`${SESSION_PREFIX}${sessionID}`);
+            if (!session_raw) {
+                return res.status(401).json({ error: 'Unauthorized: Session expired or invalid' });
+        }
+            //Parsing the raw JSON cached session.
+            const session = JSON.parse(session_raw);
+            if (!session || !session.id || !session.username || !session.role) {
+                return res.status(401).json({ error: 'Unauthorized: Malformed session' });
             }
-        })
-    }
-    else {
-return res.status(401).json({ error: 'Unauthorized: No token provided' });    }
 
+            //Forwading req with session info.
+            req.analyst = { 
+                id : session.id,
+                username : session.username,
+                role: session.role
+            }
+            return next();
 
+        }catch (error) {
+            console.error('Session Verification Error:', error.message);
+            return res.status(500).json({ error: 'Internal server error during authentication' });
+    };
+    }else{
+        return res.status(503).json({ error: 'Service Unavailable: Session store not ready' });
     }
+    
+;}
 
 const requireRole = (...allowedRoles) => {
     return (req, res, next) => {
