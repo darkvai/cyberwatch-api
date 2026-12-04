@@ -6,6 +6,8 @@ const {createAnalyst} = require('../controllers/analystController.js');
 const { RedisStore } = require('rate-limit-redis');
 const { redis } = require('../config/redis.js');
 const rateLimit = require('express-rate-limit');
+const { validate } = require('../middleware/inputValidation.js');
+const { registerSchema, loginSchema } = require('../validators/inputSchemas.js');
 
 
 const loginLimiter = rateLimit({
@@ -25,8 +27,8 @@ const loginLimiter = rateLimit({
 
 
 
-usersRouter.post('/login',loginLimiter ,login_post);
-usersRouter.post('/register',createAnalyst);
+usersRouter.post('/login',loginLimiter,validate(loginSchema) ,login_post);
+usersRouter.post('/register',validate(registerSchema),createAnalyst);
 
 usersRouter.post('/logout',logout_post);
 

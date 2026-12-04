@@ -5,6 +5,7 @@ const connectDB = async () => {
   try {
     await mongoose.connect(mongoURI);
     console.log(`Connected to MongoDB at ${mongoURI}...`);
+    mongoose.set('sanitizeFilter', true);
   } catch (err) {
     console.error('Could not connect to MongoDB...', err);
     process.exit(1); // Stop the app if DB connection fails

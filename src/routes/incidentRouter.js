@@ -1,5 +1,4 @@
 const express = require("express");
-const db = require('../config/NoSQLconnection.js')
 const incidentRouter = express.Router();
 const {requireAuth , requireRole} = require('../middleware/authMiddleware.js');
 const { 
@@ -10,24 +9,26 @@ const {
     getIncidentById,
     escalateIncident
 } = require('../controllers/incidentController');
+const { validate } = require('../middleware/inputValidation.js');
+const { updateIncidentSchema, incidentIdParamSchema , escalateIncidentSchema } = require('../validators/inputSchemas.js');
 
 incidentRouter.use(requireAuth);
 
 
-incidentRouter.get('/',getAllIncidents);
+incidentRouter.get('/',requireRole('L1','L2','L3'),getAllIncidents);
 
 
 
-incidentRouter.post('/',insertIncident);
+incidentRouter.post('/',requireRole('L1','L2','L3'),insertIncident);
 
-incidentRouter.patch('/:id',requireRole('L2','L3'),updateIncidentStatus);
+incidentRouter.patch('/:id',requireRole('L2','L3'),validate(updateIncidentSchema),updateIncidentStatus);
 
-incidentRouter.put('/:id/escalate', requireRole('L2','L3'),escalateIncident)
+incidentRouter.put('/:id/escalate', requireRole('L2','L3'),validate(escalateIncidentSchema),escalateIncident)
 
-incidentRouter.delete('/:id',requireRole('L3'),deleteIncident);
+incidentRouter.delete('/:id',requireRole('L3'),validate(incidentIdParamSchema),deleteIncident);
 
 
-incidentRouter.get('/:id', getIncidentById);
+incidentRouter.get('/:id',requireRole('L1','L2','L3'), getIncidentById);
 
 
 
