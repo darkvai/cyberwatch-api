@@ -1,6 +1,6 @@
 
 
-const {allIncidents, addInicident , updateIncidentStatus , getIncidentById,deleteIncident, escalateIncident} = require('../services/incidentService.js')
+const {allIncidents, addIncident , updateIncidentStatus , getIncidentById,deleteIncident, escalateIncident} = require('../services/incidentService.js')
 
 // @desc    Get all incidents for the SOC Dashboard
 // @route   GET /api/incidents
@@ -20,9 +20,9 @@ exports.getAllIncidents = async (req, res) => {
 
 exports.insertIncident = async (req, res) => {
     try {
-        data = req.body;
-        analyst_id = req.analyst.id;
-        let newIncident = addIncident(data,analyst_id);
+        const data = req.body;
+        const analyst_id = req.analyst.id;
+        const newIncident = await addIncident(data,analyst_id);
 
         res.status(201).json({ 
             message: 'Ticket added successfully', 
@@ -40,15 +40,15 @@ exports.insertIncident = async (req, res) => {
 exports.updateIncidentStatus = async (req, res) => {
     try {
         const { id } = req.params;
-        const { status } = req.body;
+        const { status , __v} = req.body;
 
         // Validate the status input
-        const validStatuses = ['Open','Resolved','In Progress','Flagged'];
+        const validStatuses = ['Open','Resolved','In Progress','Escalated','Flagged'];
         if (!validStatuses.includes(status)) {
             return res.status(400).json({ error: 'Invalid status provided.' });
         }
 
-        const incident = await updateIncidentStatus(id,status);
+        const incident = await updateIncidentStatus(id,status,__v);
 
 
         if (!incident) {
@@ -56,9 +56,11 @@ exports.updateIncidentStatus = async (req, res) => {
         }
 
         res.status(200).json(incident);
-    } catch (error) {
+     } catch (error) {
         console.error("Error updating status:", error);
-        res.status(500).json({ error: 'Server error updating incident.' });
+        return res.status(error.statusCode || 500).json({
+            error: error.statusCode ? error.message : 'Server error updating incident.'
+        });
     }
 };
 
@@ -125,7 +127,7 @@ exports.escalateIncident = async (req, res) => {
         }
 
         // 2. Find and update the ticket simultaneously
-        const escalatedIncident = await escalateIncident(id);
+        const escalatedIncident = await escalateIncident(id , escalation_reason);
         // 3. Handle 404 if the ID doesn't exist
         if (!escalatedIncident) {
             return res.status(404).json({ error: 'Incident not found.' });

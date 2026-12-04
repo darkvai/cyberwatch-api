@@ -9,11 +9,12 @@ exports.createKey = async (req, res) => {
         
         // The ONLY time the raw key is ever shown
         res.status(201).json({
-            message: "Store this key securely. It will never be shown again.",
-            key: keyData.rawKey,
-            prefix: keyData.keyPrefix,
-            consumer: keyData.consumerName
-        });
+        message: "Store this key securely. It will never be shown again.",
+        id: keyData.id,
+        key: keyData.rawKey,
+        prefix: keyData.keyPrefix,
+        consumer: keyData.consumerName
+    });
     } catch (error) {
         res.status(500).json({ error: 'Failed to generate key.' });
     }
@@ -24,7 +25,7 @@ exports.listKeys = async (req, res) => {
     try {
         // Return only metadata - never the hashes, never the raw keys
         const keys = await ApiKey.find({ revoked_at: null })
-                                 .select('key_prefix consumer_name scopes createdAt -_id');
+                         .select('key_prefix consumer_name scopes createdAt');
         res.status(200).json(keys);
     } catch (error) {
         res.status(500).json({ error: 'Failed to retrieve keys.' });

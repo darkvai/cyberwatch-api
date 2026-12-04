@@ -44,7 +44,7 @@ exports.updateIncidentSchema = {
         id: objectIdSchema
     }),
     body: z.object({
-        status: z.enum(['Open', 'In Progress', 'Resolved', 'Closed', 'Escalated']).optional(),
+        status: z.enum(['Open', 'In Progress', 'Resolved', 'Flagged', 'Escalated']).optional(),
         assigned_tier: z.enum(['L1', 'L2', 'L3']).optional(),
         notes: z.string().trim().max(1000).optional()
     }).refine((data) => Object.keys(data).length > 0, {

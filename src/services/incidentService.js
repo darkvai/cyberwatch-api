@@ -55,7 +55,7 @@ exports.createOrDedupeSystemIncident = async ({ rule, savedLog, assetId, logIds 
 
     // 1. Fast atomic dedupe path (zero lost increments under concurrent bursts)
     const updated = await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
-        returnDocument: 'after'
+        returnDocument: 'after', sanitizeFilter: false
     });
     if (updated) {
         return updated;
@@ -80,7 +80,7 @@ exports.createOrDedupeSystemIncident = async ({ rule, savedLog, assetId, logIds 
         // 3. Wave-1 create race: another worker inserted the open ticket first -> atomically merge into it
         if (err.code === 11000) {
             return await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
-                returnDocument: 'after'
+                returnDocument: 'after',sanitizeFilter: false
             });
         }
         throw err;
@@ -141,7 +141,7 @@ exports.updateIncidentStatus = async (id, newStatus, expectedVersion) =>{
     return ticket;
 }
 
-exports.getIncidentbyId = async (id) =>{
+exports.getIncidentById = async (id) =>{
     return await Incident.findById(id)
                 .populate('asset_id', 'hostname ip_address criticality')
                 .populate('log_id', 'event_type message severity createdAt')
@@ -154,14 +154,14 @@ exports.deleteIncident = async (id) =>{
 }
 
 
-exports.escalateIncident = async (id) =>{
+exports.escalateIncident = async (id,escalation_reason) =>{
     return await Incident.findByIdAndUpdate(
                 id,
                 { 
                     status: 'Escalated',
                     escalation_reason: escalation_reason 
                 },
-                { new: true, runValidators: true } 
+                { new: true, runValidators: true, sanitizeFilter: false  } 
             ).populate('asset_id', 'hostname ip_address')
              .populate('analyst_id', 'name role');
     

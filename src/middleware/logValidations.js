@@ -29,7 +29,7 @@ exports.validateLog = (req,res,next)=>{
         if (error.name === 'ZodError') {
             return res.status(400).json({ 
                 error: 'Malformed log payload', 
-                issues: error.errors.map(err => `${err.path.join('.')}: ${err.message}`)
+                issues: (error.issues || []).map(err => `${err.path.join('.')}: ${err.message}`)
             });
         }
         
