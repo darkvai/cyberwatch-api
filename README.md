@@ -4,56 +4,64 @@
 ![Express](https://img.shields.io/badge/Express-000000?style=for-the-badge&logo=express&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
 ![Mongoose](https://img.shields.io/badge/Mongoose-880000?style=for-the-badge&logo=mongoose&logoColor=white)
-![JWT](https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-FF4438?style=for-the-badge&logo=redis&logoColor=white)
 ![Zod](https://img.shields.io/badge/Zod-3E67B1?style=for-the-badge&logo=zod&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Logstash](https://img.shields.io/badge/Logstash-005571?style=for-the-badge&logo=logstash&logoColor=white)
 ![Jest](https://img.shields.io/badge/Jest-C21325?style=for-the-badge&logo=jest&logoColor=white)
 
-**A real-time Security Operations Center (SOC) API built with Node.js, Express, and MongoDB.**
+**A Security Operations Center (SOC) backend built with Node.js, Express, MongoDB and Redis.**
 
-CyberWatch ingests security logs from Windows endpoints, firewalls, and custom agents, normalizes them into a unified format, and runs them through a MITRE ATT&CK–aligned correlation engine that automatically creates and deduplicates incident tickets — giving analysts a single pane of glass for detection and response.
+CyberWatch ingests security logs from Windows endpoints (Winlogbeat via Logstash), firewalls (CEF) and custom agents, and normalizes them into a single schema. It then runs each log through a MITRE ATT&CK-mapped correlation engine, which automatically opens and deduplicates incident tickets for a tiered (L1/L2/L3) analyst team.
 
 ---
 
 ## Key Features
 
-- **Multi-Format Log Ingestion** — Accepts Windows Event Logs (via Winlogbeat / Logstash), CEF (Common Event Format), and a native JSON schema. All formats are normalized into one canonical structure before storage.
-- **Automatic Asset Discovery** — New hosts are registered as assets on first log receipt (upsert by hostname), eliminating manual CMDB entry.
-- **MITRE ATT&CK Correlation Engine** — A sliding-window engine evaluates every incoming log against configurable detection rules:
+- **Multi-format log ingestion.** Accepts Windows Event Logs (Winlogbeat / Logstash), CEF (Common Event Format) and a native JSON schema, all normalized into one canonical structure and validated with Zod.
+- **Automatic asset discovery.** New hosts are registered as assets on their first log (upsert by lowercase hostname).
+- **MITRE ATT&CK correlation engine.** Sliding-window rules are evaluated by an **atomic Redis Lua script** (prune → add → count → trigger → reset in one step), so multiple API instances share consistent windows. If Redis is unavailable it falls back to an in-memory window.
 
-  | Rule ID | Technique | Trigger |
-  |---------|-----------|---------|
-  | `RULE_T1110_BRUTE_FORCE` | T1110 — Brute Force | ≥ 5 `Auth_Failure` events in 2 min |
-  | `RULE_T1059_001_POWERSHELL` | T1059.001 — PowerShell | Single obfuscated PS execution |
-  | `RULE_T1046_PORT_SCAN` | T1046 — Network Scan | ≥ 10 `Firewall_Deny` events in 1 min |
-  | `RULE_T1070_001_LOG_CLEAR` | T1070.001 — Log Tampering | Single `Audit_Log_Cleared` event |
-  | 
+  | Rule ID | Technique | Trigger | Severity |
+  |---------|-----------|---------|----------|
+  | `RULE_T1110_BRUTE_FORCE` | T1110 Brute Force | ≥ 5 `Auth_Failure` events in 2 min | High |
+  | `RULE_T1059_001_POWERSHELL` | T1059.001 PowerShell | Encoded / hidden / download-cradle PowerShell (single event) | High |
+  | `RULE_T1046_PORT_SCAN` | T1046 Network Service Discovery | ≥ 10 `Firewall_Deny` events in 1 min | Medium |
+  | `RULE_T1070_001_LOG_CLEAR` | T1070.001 Clear Windows Event Logs | Security log cleared, event 1102 (single event) | Critical |
+  | `RULE_T1490_SHADOW_DELETE` | T1490 Inhibit System Recovery | `vssadmin` / `wmic` shadow-copy deletion, `bcdedit` recovery off | Critical |
 
-- **Smart Incident Ticketing** — Incidents auto-deduplicate (partial unique index on active tickets per asset + rule), track `alert_count`, and enforce a **status FSM** (Open → In Progress → Escalated → Resolved).
-- **SLA Deadlines** — Each new ticket receives an auto-calculated `due_at` based on severity (Critical: 1 h, High: 4 h, Medium: 24 h, Low: 48 h).
-- **Optimistic Concurrency** — Mongoose `optimisticConcurrency` with `__v` version checks prevents analysts from silently overwriting each other's updates (409 Conflict on stale writes).
-- **Role-Based Access Control (RBAC)** — Three SOC tiers (L1, L2, L3) enforced via JWT + cookies. L3 admins manage API keys and can delete tickets; L2+ can escalate and update status.
-- **API Key Authentication** — Machine-to-machine log ingestion is secured with SHA-256–hashed bearer keys (the raw key is shown only once at creation).
-- **Rate Limiting** — Login endpoint is throttled to 5 attempts per 15 minutes per IP.
+- **Incident deduplication.** A partial unique index allows only one active ticket per *(asset, rule)*. Repeated alerts atomically increment `alert_count` and append `related_logs` instead of opening new tickets.
+- **Incident lifecycle rules.** Status changes must follow allowed transitions (`Open → In Progress → Escalated → Resolved`; `Resolved` is final). Mongoose optimistic concurrency (`__v`) returns **409 Conflict** when two analysts update the same ticket at once.
+- **SLA deadlines.** Each new ticket gets an automatic `due_at` based on severity (Critical 1 h · High 4 h · Medium 24 h · Low 48 h).
+- **Server-side sessions.** Analysts log in with bcrypt-hashed passwords and receive an opaque, random 256-bit session ID in an **HttpOnly `sid` cookie**. The session lives in Redis for 8 hours, so logout really deletes it.
+- **CSRF protection.** Double-submit CSRF tokens (`csrf-csrf`) are required on every state-changing request made with a session cookie.
+- **Role-based access control.** Three SOC tiers: L1 views, L2 updates and escalates, and L3 manages analysts and API keys and can delete tickets.
+- **API-key machine authentication.** Log shippers authenticate with `Bearer cw_live_…` keys. Only a SHA-256 hash is stored, the raw key is shown once, and verified keys are cached in Redis with immediate eviction on revocation.
+- **Rate limiting.** Login is limited to 5 attempts per 15 minutes per IP, with counters stored in Redis.
+- **Operations-friendly.** `/health` reports MongoDB and Redis status, OpenAPI docs are served at `/api-docs`, and a GitLab CI pipeline tests the code and publishes the Docker image.
 
 ---
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    WLB[Winlogbeat] -->|beats :5044| LS[Logstash]
+    LS -->|POST /logs<br/>Bearer cw_live_…| API
+    CEF[CEF source] -->|POST /logs| API
+    PY[Custom agent] -->|POST /logs| API
+    UI[Analyst dashboard] -->|sid cookie + x-csrf-token| API
+
+    subgraph API[CyberWatch API]
+      direction TB
+      N[Normalize] --> V[Validate · Zod] --> A[Asset discovery] --> L[Store log] --> C[Correlation engine] --> I[Incident create / dedupe]
+    end
+
+    API <--> R[(Redis<br/>sessions · API-key cache<br/>rate limits · sliding windows)]
+    API <--> M[(MongoDB<br/>analysts · API keys · assets<br/>logs · incidents)]
 ```
-┌─────────────┐    ┌──────────┐    ┌────────────────────────────────────────────┐
-│  Winlogbeat │───▶│ Logstash │───▶│            CyberWatch API                 │
-└─────────────┘    └──────────┘    │                                            │
-                                   │  Normalize ──▶ Validate ──▶ Store Log      │
-┌─────────────┐                    │       │                        │            │
-│  CEF Source  │──────────────────▶│       └───── Correlation ──▶ Incident ──▶  │──▶ MongoDB
-└─────────────┘                    │              Engine          Service       │
-                                   │                                            │
-┌─────────────┐                    │  Auth ◀── JWT Cookie ◀── Analyst Login     │
-│ Python Agent │──────────────────▶│                                            │
-└─────────────┘                    └────────────────────────────────────────────┘
-```
+
+Ingestion is synchronous: `POST /logs` responds after the log is stored and correlated. A correlation error is logged but doesn't reject the log.
 
 ---
 
@@ -61,55 +69,65 @@ CyberWatch ingests security logs from Windows endpoints, firewalls, and custom a
 
 | Layer | Technology |
 |-------|------------|
-| Runtime | Node.js |
+| Runtime | Node.js (Docker image: `node:26-alpine`) |
 | Framework | Express 5 |
-| Database | MongoDB (Mongoose 9) |
-| Auth | JWT (`jsonwebtoken`) + bcrypt + HTTP-only cookies |
-| Validation | Zod |
-| Log Pipeline | Logstash (Beats input → HTTP output) |
-| Real-Time | Socket.IO |
-| Testing | Jest + mongodb-memory-server |
-| Containerization | Docker Compose |
+| Database | MongoDB with Mongoose 9 |
+| Cache / state | Redis 8 via `ioredis` (sessions, API-key cache, rate limits, correlation windows) |
+| Auth | bcrypt + Redis-backed sessions (HttpOnly `sid` cookie) · SHA-256 API keys |
+| Security | `csrf-csrf` (double-submit), `express-rate-limit` + `rate-limit-redis`, CORS |
+| Validation | Zod 4 |
+| API docs | OpenAPI 3 via `swagger-ui-express` |
+| Log pipeline | Logstash 8 (Beats input → HTTP output) |
+| Testing | Jest, Supertest, `mongodb-memory-server`, k6 (load) |
+| Delivery | Docker, Docker Compose, GitLab CI → Docker Hub |
 
 ---
 
 ## Project Structure
 
 ```
-cyberwatch/
-├── app.js                      # Express app setup (middleware, routes)
-├── server.js                   # Entry point (connects DB, starts listener)
-├── docker-compose.yaml         # MongoDB + API + Logstash services
+cyberwatch-api/
+├── app.js                        # Express app: middleware order, CSRF, routes, 404
+├── server.js                     # Entry point: connects MongoDB, starts the listener
+├── Dockerfile                    # Multi-stage, non-root production image
+├── docker-compose.yaml           # MongoDB + Redis + API + Logstash
+├── .gitlab-ci.yml                # test → build & push image
 ├── logstash/
-│   └── logstash.conf           # Beats → CyberWatch HTTP pipeline
+│   └── logstash.conf             # Beats :5044 → POST /v1/cyberwatch/logs
+├── scripts/
+│   ├── seed-admin.js             # Idempotent bootstrap of the first L3 analyst
+│   └── test-endpoints.js         # Manual smoke-test script
 ├── src/
 │   ├── config/
-│   │   ├── NoSQLconnection.js  # Mongoose connection helper
-│   │   └── correlationRules.js # MITRE ATT&CK detection rule definitions
-│   ├── controllers/            # Route handlers (thin – delegate to services)
+│   │   ├── NoSQLconnection.js    # Mongoose connection (+ global sanitizeFilter)
+│   │   ├── redis.js              # ioredis client + sliding-window Lua script
+│   │   ├── correlationRules.js   # MITRE ATT&CK detection rules
+│   │   └── swagger.js            # OpenAPI specification
+│   ├── controllers/              # HTTP handlers (thin, delegate to services)
 │   ├── middleware/
-│   │   ├── authMiddleware.js   # JWT cookie verification + RBAC enforcement
-│   │   ├── apiAuth.js          # Bearer API key verification (SHA-256)
-│   │   └── logValidations.js   # Zod schema validation for incoming logs
-│   ├── models/
-│   │   ├── analyst.js          # Analyst (user) with L1/L2/L3 role enum
-│   │   ├── ApiKey.js           # Hashed API keys with scopes & partial index
-│   │   ├── asset.js            # Discovered network assets
-│   │   ├── incident.js         # Tickets with SLA hook & partial unique index
-│   │   └── logEvent.js         # Normalized log entries
-│   ├── routes/                 # Express routers per domain
-│   └── services/
-│       ├── logsIngestionService.js  # Normalize → save → trigger correlation
-│       ├── correlationEngine.js     # Sliding-window + regex rule evaluator
-│       ├── incidentService.js       # Create / dedup / FSM status transitions
-│       ├── assetService.js          # Upsert-based asset discovery
-│       ├── authService.js           # Register / login with bcrypt + JWT
-│       └── apiKeyService.js         # Key generation (SHA-256 hash storage)
+│   │   ├── authMiddleware.js     # Redis session check (requireAuth) + RBAC (requireRole)
+│   │   ├── apiAuth.js            # Bearer API-key verification
+│   │   ├── csrf.js               # Double-submit CSRF (skipped for cw_live_ API keys)
+│   │   ├── inputValidation.js    # Generic Zod validate() middleware
+│   │   └── logValidations.js     # Normalize + validate incoming logs
+│   ├── models/                   # Analyst, ApiKey, Asset, Incident, LogEvent
+│   ├── routes/                   # Routers per domain + /health
+│   ├── services/
+│   │   ├── logsIngestionService.js   # Normalize → store → correlate
+│   │   ├── correlationEngine.js      # Rule matching + Redis sliding windows
+│   │   ├── incidentService.js        # Create/dedupe, status rules, escalation
+│   │   ├── assetService.js           # Upsert-based asset discovery
+│   │   ├── analystService.js         # provisionAnalyst (hashing + create)
+│   │   ├── authService.js            # Login → Redis session
+│   │   └── apiKeyService.js          # Generate / verify / revoke API keys
+│   └── validators/
+│       └── inputSchemas.js       # Zod schemas for request bodies and params
 └── tests/
-    └── unit/
-        ├── ingestion.test.js        # Log normalization & severity mapping
-        ├── correlation.test.js      # Sliding-window & fake-timer tests
-        └── incidentService.test.js  # Dedup, FSM, SLA, optimistic locking
+    ├── helpers/csrf.js           # CSRF token helpers for Supertest
+    ├── setupRedis.js             # Redis test-DB setup/teardown
+    ├── unit/                     # ingestion, correlation, incidentService
+    ├── integration/              # end-to-end API flow, Redis state layer
+    └── load/cyberwatch.k6.js     # k6 load test
 ```
 
 ---
@@ -118,188 +136,276 @@ cyberwatch/
 
 ### Prerequisites
 
-- **Node.js** ≥ 18
-- **MongoDB** ≥ 6 (or use the Docker Compose stack)
-- **npm** (comes with Node.js)
+- **Docker** and **Docker Compose** (recommended), or
+- **Node.js ≥ 20**, plus MongoDB ≥ 6 and Redis ≥ 7 running locally
 
-### 1. Clone & Install
+### 1. Clone & install
 
 ```bash
-git clone https://github.com/darkvai/CyberWatch.git
-cd CyberWatch
+git clone https://gitlab.com/darkvai/cyberwatch-api.git
+cd cyberwatch-api
 npm install
 ```
 
-### 2. Configure Environment
-
-Create a `.env` file at the project root:
-
-```env
-PORT=3000
-MONGO_URI=mongodb://localhost:27017/cyberwatch
-JWT_SECRET=your_strong_secret_here
-ORIGIN=http://localhost:5173,http://localhost:3000
-NODE_ENV=development
-```
-
-### 3. Start the Server
-
-**Local (requires a running MongoDB instance):**
+### 2. Configure the environment
 
 ```bash
-npm start
+cp .env.example .env
 ```
 
-**Docker (spins up MongoDB + API + Logstash):**
+| Variable | Required | Description |
+|----------|:--------:|-------------|
+| `PORT` | | HTTP port (default `3000`; the Docker setup uses `5000` internally) |
+| `NODE_ENV` | | `development`, `production` or `test` (`production` enables secure cookies) |
+| `MONGO_URI` | ✅ | MongoDB connection string |
+| `REDIS_URL` | ✅ | Redis connection string |
+| `CSRF_SECRET` | ✅ | Long random secret used to sign CSRF tokens |
+| `ORIGIN` | ✅ for browsers | Exact origin of your frontend, e.g. `http://localhost:5173` (needed for credentialed CORS) |
+| `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` | for seeding | Credentials for the first L3 analyst |
+| `CYBERWATCH_API_KEY` | for Logstash | Ingestion key used by the Logstash container |
+| `REDIS_TEST_DB` | | Redis database index used by the tests (default `1`) |
+| `TEST_RATE_LIMIT` | | Set to `true` only to test login 429s in Jest |
+
+Generate secrets with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+> [!NOTE]
+> Authentication uses Redis sessions, not JWTs, so no JWT secret is needed.
+
+### 3. Start the stack
+
+**Docker (MongoDB + Redis + API + Logstash):**
 
 ```bash
 docker compose up -d
 ```
 
-The API will be available at `http://localhost:3000`.
+The API is published at **`http://localhost:5500`**. Compose uses the pre-built image `zeroth01/cyberwatch-api` from Docker Hub.
 
-### 4. Create Your First Analyst
+**Local Node.js (API on your machine, databases in Docker):**
 
 ```bash
-curl -X POST http://localhost:3000/v1/cyberwatch/register \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Alice", "username": "alice", "password": "SecurePass123!", "role": "L3"}'
+docker compose up -d mongodb redis
+npm start
 ```
 
-### 5. Log In & Get a Cookie
+The API is available at **`http://localhost:3000`**.
+
+### 4. Create the first L3 analyst
+
+`POST /register` requires an L3 session, so the first administrator is created with the seed script. It is idempotent: re-running it skips an existing user.
 
 ```bash
-curl -X POST http://localhost:3000/v1/cyberwatch/login \
-  -H "Content-Type: application/json" \
-  -d '{"username": "alice", "password": "SecurePass123!"}' \
-  -c cookies.txt
+npm run seed:admin
 ```
 
-### 6. Generate an API Key (L3 Only)
+Further analysts are created by an L3 through `POST /v1/cyberwatch/register`.
+
+---
+
+## Usage Walkthrough (curl)
+
+Every state-changing request that uses a session cookie needs an **`x-csrf-token`** header. Fetch a token from `/csrf-token`, and **fetch a fresh one after logging in**: tokens are tied to your IP before login and to your session afterwards.
+
+The examples below use bash and [`jq`](https://jqlang.org/). On Windows, run them in Git Bash, or import the ready-made **Insomnia collection** (`CyberWatch.insomnia.json`), which handles CSRF tokens and cookies automatically.
 
 ```bash
-curl -X POST http://localhost:3000/v1/cyberwatch/admin/api-keys \
-  -H "Content-Type: application/json" \
-  -d '{"consumer_name": "Winlogbeat - DC01"}' \
-  -b cookies.txt
+API=http://localhost:5500/v1/cyberwatch
+JAR=cookies.txt
+csrf() { curl -s -c $JAR -b $JAR $API/csrf-token | jq -r .csrfToken; }
+```
+
+**Log in** (as the seeded L3):
+
+```bash
+curl -s -c $JAR -b $JAR -X POST $API/login \
+  -H "Content-Type: application/json" -H "x-csrf-token: $(csrf)" \
+  -d '{"username": "<SEED_ADMIN_USERNAME>", "password": "<SEED_ADMIN_PASSWORD>"}'
+```
+
+**Create an ingestion API key** (L3 only):
+
+```bash
+curl -s -c $JAR -b $JAR -X POST $API/admin/api-keys \
+  -H "Content-Type: application/json" -H "x-csrf-token: $(csrf)" \
+  -d '{"consumer_name": "Winlogbeat - DC01"}'
 ```
 
 > [!IMPORTANT]
-> Save the returned key immediately — it is never shown again.
+> Save the returned `key` immediately. Only its hash is stored, so it is never shown again.
 
-### 7. Send a Test Log
+**Send a test log** (API-key requests need no cookie or CSRF token):
 
 ```bash
-curl -X POST http://localhost:3000/v1/cyberwatch/logs \
+curl -s -X POST $API/logs \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer cw_live_YOUR_KEY_HERE" \
   -d '{
-    "host": {"hostname": "DC-01", "ip": ["10.0.0.5"]},
-    "event": {"code": "4625", "severity": "high"},
-    "message": "An account failed to log on"
+    "host": {"hostname": "WIN-WKS07", "ip": ["10.0.0.57"]},
+    "event": {"code": "4688"},
+    "process": {"command_line": "powershell.exe -nop -w hidden -enc SQBFAFgA"},
+    "message": "A new process has been created."
   }'
+```
+
+**See the incident** opened by the T1059.001 rule:
+
+```bash
+curl -s -b $JAR $API/incidents | jq '.[0] | {title, rule_id, severity, status, due_at}'
 ```
 
 ---
 
 ## API Endpoints
 
-All routes are prefixed with `/v1/cyberwatch`.
+All routes are prefixed with `/v1/cyberwatch` unless noted. "Session" means a valid `sid` cookie; mutating session requests also need `x-csrf-token`.
+
+### System
+
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| `GET` | `/health` *(no prefix)* | None | MongoDB/Redis status (200 ok, 503 degraded) |
+| `GET` | `/api-docs` *(no prefix)* | None | Swagger UI (`/api-docs.json` for the raw spec) |
+| `GET` | `/csrf-token` | None | Issue a CSRF token and cookie |
 
 ### Authentication
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/register` | None | Provision a new analyst account |
-| `POST` | `/login` | None (rate-limited) | Authenticate and receive JWT cookie |
-| `GET`  | `/logout` | Cookie | Clear JWT cookie |
-| `GET`  | `/me` | Cookie | Return current analyst identity |
+| `POST` | `/login` | None (rate-limited, CSRF) | Authenticate; sets the HttpOnly `sid` session cookie (8 h) |
+| `POST` | `/logout` | CSRF | Delete the Redis session and clear the cookie |
+| `GET`  | `/me` | Session | Current analyst identity and role |
+| `POST` | `/register` | Session (L3) | Provision a new analyst (`L1`, `L2` or `L3`) |
 
 ### Logs
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/logs` | API Key | Ingest a log (Winlogbeat, CEF, or JSON) |
-| `GET`  | `/logs` | Cookie (L1+) | Retrieve latest 100 logs |
+| `POST` | `/logs` | API key | Ingest a log (Winlogbeat, CEF or native JSON) |
+| `GET`  | `/logs` | Session (L1+) | Latest 100 logs with asset details |
 
 ### Incidents
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET`    | `/incidents` | Cookie | List all incidents |
-| `POST`   | `/incidents` | Cookie | Create a manual incident |
-| `GET`    | `/incidents/:id` | Cookie | Get a single incident |
-| `PATCH`  | `/incidents/:id` | Cookie (L2+) | Update incident status |
-| `PUT`    | `/incidents/:id/escalate` | Cookie (L2+) | Escalate with reason |
-| `DELETE` | `/incidents/:id` | Cookie (L3) | Permanently delete |
+| `GET`    | `/incidents` | Session (L1+) | List all incidents |
+| `GET`    | `/incidents/:id` | Session (L1+) | Get one incident |
+| `POST`   | `/incidents` | Session (L1+) | Create a manual incident (`title`, `description`, `severity`, `tags`) |
+| `PATCH`  | `/incidents/:id` | Session (L2+) | Update status (send `__v` for conflict detection) |
+| `PUT`    | `/incidents/:id/escalate` | Session (L2+) | Escalate with an `escalation_reason` |
+| `DELETE` | `/incidents/:id` | Session (L3) | Permanently delete |
 
-### Admin
+### Admin: API keys
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `POST` | `/admin/api-keys` | Cookie (L3) | Generate a new API key |
-| `GET`  | `/admin/api-keys` | Cookie (L3) | List active keys (metadata only) |
+| `POST`   | `/admin/api-keys` | Session (L3) | Generate a key (raw value returned once) |
+| `GET`    | `/admin/api-keys` | Session (L3) | List active keys (metadata only, never hashes) |
+| `DELETE` | `/admin/api-keys/:id` | Session (L3) | Revoke a key and evict it from the Redis cache |
 
 ### Assets
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET`  | `/assets` | Cookie (L1+) | List all discovered assets |
+| `GET` | `/assets` | Session (L1+) | List all discovered assets |
+
+---
+
+## Incident Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open
+    Open --> InProgress: In Progress
+    Open --> Escalated
+    Open --> Resolved
+    InProgress --> Escalated
+    InProgress --> Resolved
+    Escalated --> InProgress: In Progress
+    Escalated --> Resolved
+    Resolved --> [*]
+```
+
+Once a ticket is `Resolved`, a new attack on the same asset opens a **new** ticket instead of reopening the old one.
 
 ---
 
 ## Testing
 
-The test suite is split into three layers:
-
 ```bash
-# Run all tests
-npm test
-
-# Run a specific suite
-npx jest tests/unit/ingestion.test.js --verbose
-npx jest tests/unit/correlation.test.js --verbose
-npx jest tests/unit/incidentService.test.js --verbose
+npm test                                   # all suites (Jest, run in band)
+npx jest tests/unit --verbose              # unit tests only
+npx jest tests/integration --verbose       # integration tests only
 ```
 
-| Suite | What It Covers | External Deps |
-|-------|---------------|---------------|
-| `ingestion.test.js` | `normalizePayload`, `mapSeverity` — pure function tests | None |
-| `correlation.test.js` | Sliding-window thresholds, regex matching, timer expiry (`jest.useFakeTimers`) | `incidentService` mocked |
-| `incidentService.test.js` | Dedup, optimistic locking (409), status FSM, SLA hook, partial index reset | `mongodb-memory-server` |
+| Suite | What it covers | External dependencies |
+|-------|----------------|-----------------------|
+| `unit/ingestion.test.js` | Winlogbeat / CEF / JSON normalization, severity mapping | None |
+| `unit/correlation.test.js` | Sliding-window thresholds, regex rules, window expiry (fake timers) | Redis |
+| `unit/incidentService.test.js` | Deduplication under concurrency, optimistic locking, status rules, SLA | `mongodb-memory-server` |
+| `integration/cyberwatch.e2e.test.js` | Auth, RBAC, CSRF, API keys, ingestion → incident, lifecycle, logout | Redis + `mongodb-memory-server` |
+| `integration/redis.test.js` | Health, API-key caching and eviction, Lua window reset, login rate limit | Redis + `mongodb-memory-server` |
 
 > [!NOTE]
-> The first run of `incidentService.test.js` downloads a ~780 MB MongoDB binary. Subsequent runs use the cached binary and complete in seconds.
+> The tests need a Redis server (`docker compose up -d redis`) and use database index `REDIS_TEST_DB` (default `1`), which they flush. The first run downloads a MongoDB binary for `mongodb-memory-server`, and later runs use the cache.
+
+**Load testing** with [k6](https://k6.io/):
+
+```bash
+k6 run -e BASE_URL=http://localhost:5500 tests/load/cyberwatch.k6.js
+```
+
+---
+
+## CI/CD
+
+The GitLab pipeline (`.gitlab-ci.yml`) runs on every push:
+
+| Stage | Job | When | What |
+|-------|-----|------|------|
+| `test` | `test` | Every branch, merge request and tag | `npm ci` + `npm test` on `node:26` with a Redis service |
+| `build` | `build_image` | `main` and `vX.Y.Z` tags | Builds and pushes the image to Docker Hub |
+
+Image tags: `main-<short-sha>` for commits on `main`; `X.Y.Z` and `latest` for `vX.Y.Z` git tags. The pipeline needs `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (masked) as CI/CD variables.
 
 ---
 
 ## Logstash / Winlogbeat Integration
 
-The included `logstash/logstash.conf` accepts Winlogbeat events on port **5044** and forwards them as JSON POST requests to the CyberWatch API:
+`logstash/logstash.conf` accepts Winlogbeat events on port **5044** and forwards each one to the API:
 
 ```
-Winlogbeat (endpoint) ──▶ Logstash:5044 ──▶ POST /v1/cyberwatch/logs
+Winlogbeat (endpoint) ──▶ Logstash :5044 ──▶ POST /v1/cyberwatch/logs
 ```
 
-Update the `Authorization` header in `logstash.conf` with the API key generated in step 6:
+The Logstash container reads the key from the `CYBERWATCH_API_KEY` environment variable, so you don't need to edit the config file:
 
-```ruby
-headers => {
-  "Authorization" => "Bearer cw_live_YOUR_API_KEY_HERE"
-}
-```
+1. Start the stack and create an API key (see the walkthrough above).
+2. Put it in `.env` as `CYBERWATCH_API_KEY=cw_live_…`.
+3. Recreate Logstash: `docker compose up -d logstash`.
 
+Windows event IDs mapped by the normalizer: `4625` → `Auth_Failure`, `4688` / `4104` → `Process_Creation` (command line or PowerShell script block), `1102` → `Audit_Log_Cleared`. CEF events whose name or signature contains *deny / drop / block* become `Firewall_Deny`.
 
+---
+
+## Documentation
+
+- [`CYBERWATCH_TECHNICAL_ANALYSIS.md`](CYBERWATCH_TECHNICAL_ANALYSIS.md): in-depth architecture review and findings
+- [`ROADMAP.md`](ROADMAP.md): milestones from build to maintenance, with current status
+- [`CyberWatch.insomnia.json`](CyberWatch.insomnia.json): an Insomnia collection covering every endpoint
+- `/api-docs`: interactive OpenAPI documentation on a running instance
+
+---
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Commit your changes (`git commit -m 'Add my feature'`)
-4. Push to the branch (`git push origin feature/my-feature`)
-5. Open a Pull Request
-
-Please ensure all existing tests pass (`npm test`) and add tests for new functionality.
+1. Create a feature branch: `git checkout -b feature/my-feature`
+2. Commit using [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `test:`, `docs:` …)
+3. Push and open a **merge request** against `main`
+4. Make sure the pipeline is green, and add tests for new behaviour
 
 ---
 
@@ -311,4 +417,4 @@ This project is licensed under the ISC License.
 
 ## Maintainer
 
-Built by [**darkvai**](https://github.com/darkvai) — reach out via [GitHub Issues](https://github.com/darkvai/CyberWatch/issues) for bugs, questions, or feature requests.
+Built by **darkvai**. Report bugs, questions or feature requests via [GitLab Issues](https://gitlab.com/darkvai/cyberwatch-api/-/issues).
