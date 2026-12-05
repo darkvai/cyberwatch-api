@@ -28,3 +28,10 @@ docs
 .idea
 .DS_Store
 Thumbs.db
+
+.git
+coverage
+tests
+scripts/test-endpoints.js
+*.md
+CyberWatch.insomnia.json
