@@ -1,7 +1,7 @@
-const bcrypt = require('bcrypt');
 
 
-const {getAllAnalysts, addAnalyst} = require('../services/analystService.js')
+
+const {getAllAnalysts, provisionAnalyst} = require('../services/analystService.js')
 
 
 
@@ -9,13 +9,9 @@ const {getAllAnalysts, addAnalyst} = require('../services/analystService.js')
 
 
 exports.createAnalyst = async (req, res) => {
-    const { name,username, password,role } = req.body;
-
     try {
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password, salt);
 
-        const newAnalyst = await addAnalyst(name,username,hashedPassword,role);
+        const newAnalyst = await provisionAnalyst(req.body);
         res.status(201).json({ 
             message: "Analyst provisioned successfully", 
             analyst: { id: newAnalyst._id, username: newAnalyst.username } 

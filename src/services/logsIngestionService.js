@@ -21,7 +21,7 @@ exports.normalizePayload = (req) => {
             event_type: WIN_EVENT_MAP[code] || payload.event?.action || code || 'WinEvent',
             message: payload.message || 'Windows Event Log Triggered',
             severity: exports.mapSeverity(payload.log?.level || payload.event?.severity),
-            command_line: payload.process?.command_line || payload.winlog?.event_data?.CommandLine || null,
+            command_line: payload.process?.command_line || payload.winlog?.event_data?.CommandLine || payload.winlog?.event_data?.ScriptBlockText || null
         };
     }
 

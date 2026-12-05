@@ -7,32 +7,6 @@ const SESSION_TTL_SECONDS = 8 * 60 * 60;
 
 const SESSION_PREFIX = "cw:session:";
 
-/**
- * Provisions a new Analyst account.
- * Typically restricted to L3 Lead Analysts via middleware.
- */
-exports.registerAnalyst = async (username, rawPassword, role) => {
-
-    const existingUser = await Analyst.findOne({ username });
-    if (existingUser) {
-        throw new Error('An analyst with this username already exists.');
-    }
-
-
-
-    // 2. Hash the password for secure storage
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(rawPassword, salt);
-
-    // 3. Create and save the new analyst
-    const newAnalyst = new Analyst({
-        username: username,
-        password: hashedPassword,
-        role: role // Expected: 'L1', 'L2', or 'L3'
-    });
-
-    return await newAnalyst.save();
-};
 
 /**
  * Authenticates an Analyst and generates a signed JWT.

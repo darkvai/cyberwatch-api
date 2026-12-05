@@ -41,4 +41,9 @@ app.use("/v1/cyberwatch/incidents",incidentRouter);
 app.use("/v1/cyberwatch",usersRouter);
 app.use("/v1/cyberwatch/admin",adminRouter);
 
+//Catch all route
+app.all('/{*splat}', (req, res) => {
+  res.status(404).json({ error: 'Route not found' });
+});
+
 module.exports= app ;

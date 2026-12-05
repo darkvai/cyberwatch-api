@@ -1,4 +1,6 @@
 // tests/integration/trackB.redis.test.js
+// Must be required before app so CSRF_SECRET is set.
+const { CSRF_HEADER, fetchCsrfToken } = require('../helpers/csrf');
 const request = require('supertest');
 const mongoose = require('mongoose');
 const os = require('os');
@@ -128,17 +130,24 @@ describe('Track B — Redis State Layer & Health Integration', () => {
   test('loginLimiter enforces 429 on the 6th failed attempt using cw:rl:login:* in Redis', async () => {
     process.env.TEST_RATE_LIMIT = 'true';
 
+    // CSRF runs app-wide before the limiter, so login attempts need a valid token or they 403
+    // before ever being counted. Failed logins never set `sid`, so one pre-login (IP-bound)
+    // token stays valid for all attempts on this agent.
+    const agent = request.agent(app);
+    const csrfToken = await fetchCsrfToken(agent);
+    const attemptLogin = () =>
+      agent
+        .post('/v1/cyberwatch/login')
+        .set(CSRF_HEADER, csrfToken)
+        .send({ username: 'nonexistent', password: 'wrong' });
+
     try {
       for (let i = 1; i <= 5; i++) {
-        const res = await request(app)
-          .post('/v1/cyberwatch/login')
-          .send({ username: 'nonexistent', password: 'wrong' });
+        const res = await attemptLogin();
         expect(res.status).toBe(401);
       }
 
-      const locked = await request(app)
-        .post('/v1/cyberwatch/login')
-        .send({ username: 'nonexistent', password: 'wrong' });
+      const locked = await attemptLogin();
       expect(locked.status).toBe(429);
 
       const rlKeys = await redis.keys('cw:rl:login:*');

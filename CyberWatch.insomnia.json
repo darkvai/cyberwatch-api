@@ -1,0 +1,822 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-12-04T23:47:06.908Z",
+  "__export_source": "insomnia.desktop.app:v10",
+  "resources": [
+    {
+      "_id": "wrk_cyberwatch",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "CyberWatch API",
+      "description": "SOC backend: ingestion, MITRE correlation, incidents, RBAC. Cookie jar keeps the sid + CSRF cookies automatically.",
+      "scope": "collection",
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "env_cw_base",
+      "_type": "environment",
+      "parentId": "wrk_cyberwatch",
+      "name": "Base Environment",
+      "created": 1796428026908,
+      "modified": 1796428026908,
+      "data": {
+        "base_url": "http://localhost:5500",
+        "api": "{{ _.base_url }}/v1/cyberwatch",
+        "csrf_token": "{% response 'body', 'req_cw_csrf', 'b64::JC5jc3JmVG9rZW4=::46b', 'always', 60 %}",
+        "api_key": "{% response 'body', 'req_cw_key_create', 'b64::JC5rZXk=::46b', 'never', 60 %}",
+        "api_key_id": "{% response 'body', 'req_cw_key_create', 'b64::JC5pZA==::46b', 'never', 60 %}",
+        "incident_id": "{% response 'body', 'req_cw_inc_list', 'b64::JFswXS5faWQ=::46b', 'never', 60 %}",
+        "l3_username": "l3_admin",
+        "l3_password": "ChangeMe-L3-Passw0rd!",
+        "l1_username": "l1_analyst",
+        "l1_password": "ChangeMe-L1-Passw0rd!"
+      },
+      "dataPropertyOrder": null,
+      "color": null,
+      "isPrivate": false,
+      "metaSortKey": 1796428026908
+    },
+    {
+      "_id": "env_cw_docker",
+      "_type": "environment",
+      "parentId": "env_cw_base",
+      "name": "Docker Compose (:5500)",
+      "data": {
+        "base_url": "http://localhost:5500"
+      },
+      "color": "#2496ED",
+      "isPrivate": false,
+      "metaSortKey": 1,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "env_cw_local",
+      "_type": "environment",
+      "parentId": "env_cw_base",
+      "name": "Local npm start (:3000)",
+      "data": {
+        "base_url": "http://localhost:3000"
+      },
+      "color": "#3C873A",
+      "isPrivate": false,
+      "metaSortKey": 2,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "jar_cw",
+      "_type": "cookie_jar",
+      "parentId": "wrk_cyberwatch",
+      "name": "Default Jar",
+      "cookies": [],
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "fld_cw_system",
+      "_type": "request_group",
+      "parentId": "wrk_cyberwatch",
+      "name": "0. System",
+      "description": "Public endpoints.",
+      "environment": {},
+      "metaSortKey": -1000,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_health",
+      "_type": "request",
+      "parentId": "fld_cw_system",
+      "name": "Health check",
+      "description": "200 when MongoDB and Redis are up, 503 otherwise.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/health",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -999,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_openapi",
+      "_type": "request",
+      "parentId": "fld_cw_system",
+      "name": "OpenAPI spec (JSON)",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api-docs.json",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -998,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_csrf",
+      "_type": "request",
+      "parentId": "fld_cw_system",
+      "name": "Get CSRF token",
+      "description": "Called automatically through the csrf_token environment variable. Sets the cw.x-csrf-token cookie.",
+      "method": "GET",
+      "url": "{{ _.api }}/csrf-token",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -997,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "fld_cw_auth",
+      "_type": "request_group",
+      "parentId": "wrk_cyberwatch",
+      "name": "1. Auth",
+      "description": "Session = HttpOnly sid cookie stored in Redis (8h). All mutations need x-csrf-token.",
+      "environment": {},
+      "metaSortKey": -996,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_register_l3",
+      "_type": "request",
+      "parentId": "fld_cw_auth",
+      "name": "Register L3 analyst",
+      "description": "Currently public (finding F1). Once F1 is fixed this requires an L3 session; log in first.",
+      "method": "POST",
+      "url": "{{ _.api }}/register",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Lead Analyst\",\n  \"username\": \"{{ _.l3_username }}\",\n  \"password\": \"{{ _.l3_password }}\",\n  \"role\": \"L3\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -995,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_register_l1",
+      "_type": "request",
+      "parentId": "fld_cw_auth",
+      "name": "Register L1 analyst",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.api }}/register",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Tier 1 Analyst\",\n  \"username\": \"{{ _.l1_username }}\",\n  \"password\": \"{{ _.l1_password }}\",\n  \"role\": \"L1\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -994,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_login_l3",
+      "_type": "request",
+      "parentId": "fld_cw_auth",
+      "name": "Login as L3",
+      "description": "Rate limited: 5 attempts / 15 min / IP.",
+      "method": "POST",
+      "url": "{{ _.api }}/login",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"username\": \"{{ _.l3_username }}\",\n  \"password\": \"{{ _.l3_password }}\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -993,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_login_l1",
+      "_type": "request",
+      "parentId": "fld_cw_auth",
+      "name": "Login as L1",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.api }}/login",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"username\": \"{{ _.l1_username }}\",\n  \"password\": \"{{ _.l1_password }}\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -992,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_me",
+      "_type": "request",
+      "parentId": "fld_cw_auth",
+      "name": "Who am I",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.api }}/me",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -991,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_logout",
+      "_type": "request",
+      "parentId": "fld_cw_auth",
+      "name": "Logout",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.api }}/logout",
+      "body": {},
+      "parameters": [],
+      "headers": [
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -990,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "fld_cw_admin",
+      "_type": "request_group",
+      "parentId": "wrk_cyberwatch",
+      "name": "2. Admin: API keys (L3)",
+      "description": "Log in as L3 first.",
+      "environment": {},
+      "metaSortKey": -989,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_key_create",
+      "_type": "request",
+      "parentId": "fld_cw_admin",
+      "name": "Create API key",
+      "description": "The raw key is returned once; the api_key environment variable reads it from this response.",
+      "method": "POST",
+      "url": "{{ _.api }}/admin/api-keys",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"consumer_name\": \"Winlogbeat - Insomnia\",\n  \"scopes\": [\n    \"logs:write\"\n  ]\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -988,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_key_list",
+      "_type": "request",
+      "parentId": "fld_cw_admin",
+      "name": "List active API keys",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.api }}/admin/api-keys",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -987,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_key_revoke",
+      "_type": "request",
+      "parentId": "fld_cw_admin",
+      "name": "Revoke API key",
+      "description": "Revokes the key created by \"Create API key\" and evicts it from the Redis cache.",
+      "method": "DELETE",
+      "url": "{{ _.api }}/admin/api-keys/{{ _.api_key_id }}",
+      "body": {},
+      "parameters": [],
+      "headers": [
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -986,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "fld_cw_ingest",
+      "_type": "request_group",
+      "parentId": "wrk_cyberwatch",
+      "name": "3. Log ingestion (API key)",
+      "description": "Bearer cw_live_ key, no session or CSRF needed. Run \"Create API key\" first.",
+      "environment": {},
+      "metaSortKey": -985,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_ing_native",
+      "_type": "request",
+      "parentId": "fld_cw_ingest",
+      "name": "Native JSON log",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.api }}/logs",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"hostname\": \"linux-web01\",\n  \"ip_address\": \"10.0.0.21\",\n  \"event_type\": \"Auth_Failure\",\n  \"message\": \"Failed password for root from 203.0.113.7\",\n  \"severity\": \"Medium\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.api_key }}",
+        "prefix": "Bearer"
+      },
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -984,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_ing_4625",
+      "_type": "request",
+      "parentId": "fld_cw_ingest",
+      "name": "Winlogbeat 4625 failed logon (send 5x → T1110)",
+      "description": "Send 5 times within 2 minutes to trigger RULE_T1110_BRUTE_FORCE.",
+      "method": "POST",
+      "url": "{{ _.api }}/logs",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"host\": {\n    \"hostname\": \"WIN-DC01\",\n    \"ip\": [\n      \"10.0.0.10\"\n    ]\n  },\n  \"winlog\": {\n    \"event_id\": 4625,\n    \"computer_name\": \"WIN-DC01\",\n    \"channel\": \"Security\"\n  },\n  \"event\": {\n    \"code\": \"4625\"\n  },\n  \"log\": {\n    \"level\": \"information\"\n  },\n  \"message\": \"An account failed to log on.\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.api_key }}",
+        "prefix": "Bearer"
+      },
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -983,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_ing_4688_ps",
+      "_type": "request",
+      "parentId": "fld_cw_ingest",
+      "name": "Winlogbeat 4688 encoded PowerShell (T1059.001)",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.api }}/logs",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"host\": {\n    \"hostname\": \"WIN-WKS07\",\n    \"ip\": [\n      \"10.0.0.57\"\n    ]\n  },\n  \"winlog\": {\n    \"event_id\": 4688,\n    \"computer_name\": \"WIN-WKS07\",\n    \"channel\": \"Security\"\n  },\n  \"event\": {\n    \"code\": \"4688\"\n  },\n  \"log\": {\n    \"level\": \"information\"\n  },\n  \"message\": \"A new process has been created.\",\n  \"process\": {\n    \"command_line\": \"powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQAKQA=\"\n  }\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.api_key }}",
+        "prefix": "Bearer"
+      },
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -982,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_ing_4688_vss",
+      "_type": "request",
+      "parentId": "fld_cw_ingest",
+      "name": "Winlogbeat 4688 shadow copy deletion (T1490)",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.api }}/logs",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"host\": {\n    \"hostname\": \"WIN-FS02\",\n    \"ip\": [\n      \"10.0.0.32\"\n    ]\n  },\n  \"winlog\": {\n    \"event_id\": 4688,\n    \"computer_name\": \"WIN-FS02\",\n    \"channel\": \"Security\"\n  },\n  \"event\": {\n    \"code\": \"4688\"\n  },\n  \"log\": {\n    \"level\": \"information\"\n  },\n  \"message\": \"A new process has been created.\",\n  \"process\": {\n    \"command_line\": \"vssadmin delete shadows /all /quiet\"\n  }\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.api_key }}",
+        "prefix": "Bearer"
+      },
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -981,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_ing_1102",
+      "_type": "request",
+      "parentId": "fld_cw_ingest",
+      "name": "Winlogbeat 1102 audit log cleared (T1070.001)",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.api }}/logs",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"host\": {\n    \"hostname\": \"WIN-DC01\",\n    \"ip\": [\n      \"10.0.0.10\"\n    ]\n  },\n  \"winlog\": {\n    \"event_id\": 1102,\n    \"computer_name\": \"WIN-DC01\",\n    \"channel\": \"Security\"\n  },\n  \"event\": {\n    \"code\": \"1102\"\n  },\n  \"log\": {\n    \"level\": \"information\"\n  },\n  \"message\": \"The audit log was cleared.\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.api_key }}",
+        "prefix": "Bearer"
+      },
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -980,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_ing_cef",
+      "_type": "request",
+      "parentId": "fld_cw_ingest",
+      "name": "CEF firewall deny (send 10x → T1046)",
+      "description": "Send 10 times within 1 minute to trigger RULE_T1046_PORT_SCAN.",
+      "method": "POST",
+      "url": "{{ _.api }}/logs",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"raw\": \"CEF:0|Palo Alto Networks|PAN-OS|10.1|deny|Traffic denied by policy|5|src=10.0.0.55 shost=fw-edge01 dst=10.0.0.10 dpt=445 proto=TCP\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.api_key }}",
+        "prefix": "Bearer"
+      },
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -979,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "fld_cw_view",
+      "_type": "request_group",
+      "parentId": "wrk_cyberwatch",
+      "name": "4. Logs & assets (L1+)",
+      "description": "Requires a session.",
+      "environment": {},
+      "metaSortKey": -978,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_logs_list",
+      "_type": "request",
+      "parentId": "fld_cw_view",
+      "name": "Latest 100 logs",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.api }}/logs",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -977,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_assets_list",
+      "_type": "request",
+      "parentId": "fld_cw_view",
+      "name": "List assets",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.api }}/assets",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -976,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "fld_cw_incidents",
+      "_type": "request_group",
+      "parentId": "wrk_cyberwatch",
+      "name": "5. Incidents",
+      "description": "List/get: L1+. Update/escalate: L2+. Delete: L3.",
+      "environment": {},
+      "metaSortKey": -975,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_inc_list",
+      "_type": "request",
+      "parentId": "fld_cw_incidents",
+      "name": "List incidents",
+      "description": "incident_id is taken from the first item of this response.",
+      "method": "GET",
+      "url": "{{ _.api }}/incidents",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -974,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_inc_get",
+      "_type": "request",
+      "parentId": "fld_cw_incidents",
+      "name": "Get incident by id",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.api }}/incidents/{{ _.incident_id }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -973,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_inc_create",
+      "_type": "request",
+      "parentId": "fld_cw_incidents",
+      "name": "Create manual incident",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.api }}/incidents",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"title\": \"Suspicious outbound traffic from WIN-WKS07\",\n  \"description\": \"Analyst-reported beaconing to an unknown host every 60s.\",\n  \"severity\": \"High\",\n  \"tags\": [\n    \"manual\",\n    \"T1071\"\n  ]\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -972,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_inc_patch",
+      "_type": "request",
+      "parentId": "fld_cw_incidents",
+      "name": "Update status (L2+)",
+      "description": "Allowed transitions: Open → In Progress | Escalated | Resolved; In Progress → Escalated | Resolved; Escalated → In Progress | Resolved. __v is currently stripped by validation (finding F4).",
+      "method": "PATCH",
+      "url": "{{ _.api }}/incidents/{{ _.incident_id }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"status\": \"In Progress\",\n  \"__v\": 0\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -971,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_inc_escalate",
+      "_type": "request",
+      "parentId": "fld_cw_incidents",
+      "name": "Escalate (L2+)",
+      "description": "",
+      "method": "PUT",
+      "url": "{{ _.api }}/incidents/{{ _.incident_id }}/escalate",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"escalation_reason\": \"Lateral movement indicators observed; needs L3 review.\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -970,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    },
+    {
+      "_id": "req_cw_inc_delete",
+      "_type": "request",
+      "parentId": "fld_cw_incidents",
+      "name": "Delete incident (L3)",
+      "description": "",
+      "method": "DELETE",
+      "url": "{{ _.api }}/incidents/{{ _.incident_id }}",
+      "body": {},
+      "parameters": [],
+      "headers": [
+        {
+          "name": "x-csrf-token",
+          "value": "{{ _.csrf_token }}"
+        }
+      ],
+      "authentication": {},
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingFollowRedirects": "global",
+      "metaSortKey": -969,
+      "created": 1796428026908,
+      "modified": 1796428026908
+    }
+  ]
+}

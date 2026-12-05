@@ -31,7 +31,7 @@ exports.insertIncident = async (req, res) => {
 
     } catch(error) {
         console.error("An error occurred", error);
-        res.status(500).json({ message: "Can't Insert Incident", details: error.message });
+        res.status(500).json({ message: "Can't Insert Incident"});
     }
 }
 
@@ -58,6 +58,9 @@ exports.updateIncidentStatus = async (req, res) => {
         res.status(200).json(incident);
      } catch (error) {
         console.error("Error updating status:", error);
+        if( error.name === 'VersionError'){
+            return res.status(409).json({message : "Version conflict"});
+        }
         return res.status(error.statusCode || 500).json({
             error: error.statusCode ? error.message : 'Server error updating incident.'
         });

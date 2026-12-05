@@ -10,7 +10,7 @@ const {
     escalateIncident
 } = require('../controllers/incidentController');
 const { validate } = require('../middleware/inputValidation.js');
-const { updateIncidentSchema, incidentIdParamSchema , escalateIncidentSchema } = require('../validators/inputSchemas.js');
+const { updateIncidentSchema, incidentIdParamSchema , escalateIncidentSchema, createIncidentSchema } = require('../validators/inputSchemas.js');
 
 incidentRouter.use(requireAuth);
 
@@ -19,7 +19,7 @@ incidentRouter.get('/',requireRole('L1','L2','L3'),getAllIncidents);
 
 
 
-incidentRouter.post('/',requireRole('L1','L2','L3'),insertIncident);
+incidentRouter.post('/',requireRole('L1','L2','L3'),validate(createIncidentSchema),insertIncident);
 
 incidentRouter.patch('/:id',requireRole('L2','L3'),validate(updateIncidentSchema),updateIncidentStatus);
 

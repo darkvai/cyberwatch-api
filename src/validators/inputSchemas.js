@@ -44,12 +44,13 @@ exports.updateIncidentSchema = {
         id: objectIdSchema
     }),
     body: z.object({
-        status: z.enum(['Open', 'In Progress', 'Resolved', 'Flagged', 'Escalated']).optional(),
-        assigned_tier: z.enum(['L1', 'L2', 'L3']).optional(),
-        notes: z.string().trim().max(1000).optional()
-    }).refine((data) => Object.keys(data).length > 0, {
-        message: 'At least one updatable field must be provided'
-    })
+    status: z.enum(['Open', 'In Progress', 'Resolved', 'Flagged', 'Escalated']).optional(),
+    assigned_tier: z.enum(['L1', 'L2', 'L3']).optional(),
+    notes: z.string().trim().max(1000).optional(),
+    __v: z.number().int().nonnegative().optional()
+}).refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one updatable field must be provided'
+})
 };
 
 exports.incidentIdParamSchema = {
@@ -67,4 +68,13 @@ exports.escalateIncidentSchema = {
 
     })
 };
+
+exports.createIncidentSchema = {
+    body: z.object({
+        title: z.string().trim().min(2).max(200),
+        description: z.string().trim().min(1).max(2000),
+        severity: z.enum(['Low', 'Medium', 'High', 'Critical']),
+        tags: z.array(z.string().trim().max(50)).max(20).optional(),
+    })
+}
 

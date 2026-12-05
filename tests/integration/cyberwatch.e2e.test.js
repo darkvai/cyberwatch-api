@@ -1,25 +1,24 @@
 process.env.ORIGIN = process.env.ORIGIN || 'http://localhost:3000';
 
+// Must be required before app so CSRF_SECRET is set.
+const { BASE, CSRF_HEADER, fetchCsrfToken, csrfRequest } = require('../helpers/csrf');
+
 const request = require('supertest');
 const mongoose = require('mongoose');
-const {closeRedis}= require('../../src/config/redis');
+const { closeRedis } = require('../../src/config/redis');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 const app = require('../../app');
-const Analyst = require('../../src/models/analyst');
 const ApiKey = require('../../src/models/ApiKey');
-const Asset = require('../../src/models/asset');
 const Incident = require('../../src/models/incident');
-const LogEvent = require('../../src/models/logEvent');
 
-const BASE = '/v1/cyberwatch';
 const os = require('os');
 
 let mongoServer;
 
 beforeAll(async () => {
     mongoServer = await MongoMemoryServer.create();
-    await mongoose.connect(mongoServer.getUri(), { serverSelectionTimeoutMS: 5000 , runtimeAdapters: { os }});
+    await mongoose.connect(mongoServer.getUri(), { serverSelectionTimeoutMS: 5000, runtimeAdapters: { os } });
     await Incident.syncIndexes();
     await ApiKey.syncIndexes();
 }, 60_000);
@@ -33,88 +32,157 @@ afterAll(async () => {
 });
 
 describe('CyberWatch API — End-to-End (Supertest)', () => {
+    let anonAgent; // unauthenticated browser-like client (keeps CSRF cookie)
     let l3Agent;
     let l1Agent;
     let apiKey;
     let createdIncidentId;
 
     beforeAll(() => {
+        anonAgent = request.agent(app);
         l3Agent = request.agent(app);
         l1Agent = request.agent(app);
+    });
+
+    // ── 0. CSRF Protection ────────────────────────────────────────────────
+    describe('CSRF Protection', () => {
+        test('GET /csrf-token returns a token and sets the CSRF cookie', async () => {
+            const res = await anonAgent.get(`${BASE}/csrf-token`);
+            expect(res.status).toBe(200);
+            expect(typeof res.body.csrfToken).toBe('string');
+            expect(res.body.csrfToken.length).toBeGreaterThan(0);
+
+            const cookies = res.headers['set-cookie'] || [];
+            const csrfCookie = cookies.find((c) => c.startsWith('cw.x-csrf-token='));
+            expect(csrfCookie).toBeDefined();
+            expect(csrfCookie).toMatch(/SameSite=Strict/i);
+        });
+
+        test('rejects a state-changing request with no CSRF token (403)', async () => {
+            const res = await anonAgent
+                .post(`${BASE}/register`)
+                .send({ name: 'No Token', username: 'csrf_none', password: 'Password123!' });
+            expect(res.status).toBe(403);
+            expect(res.body.error).toBe('Invalid or missing CSRF token');
+        });
+
+        test('rejects a forged CSRF header that does not match the cookie (403)', async () => {
+            await fetchCsrfToken(anonAgent);
+            const res = await anonAgent
+                .post(`${BASE}/register`)
+                .set(CSRF_HEADER, 'forged.token')
+                .send({ name: 'Forged', username: 'csrf_forged', password: 'Password123!' });
+            expect(res.status).toBe(403);
+        });
+
+        test('rejects a valid token presented without its cookie (403)', async () => {
+            const token = await fetchCsrfToken(anonAgent);
+            // Fresh client without the CSRF cookie, i.e. a cross-site attacker who stole only the header value
+            const res = await request(app)
+                .post(`${BASE}/register`)
+                .set(CSRF_HEADER, token)
+                .send({ name: 'No Cookie', username: 'csrf_nocookie', password: 'Password123!' });
+            expect(res.status).toBe(403);
+        });
+
+        test('GET requests are not CSRF-checked', async () => {
+            const res = await request(app).get(`${BASE}/me`);
+            expect(res.status).toBe(401); // reaches auth, not blocked by CSRF
+        });
     });
 
     // ── 1. Authentication & RBAC ──────────────────────────────────────────
     describe('Authentication & RBAC', () => {
         test('POST /register provisions L3 and L1 analysts', async () => {
-            const resL3 = await request(app)
-                .post(`${BASE}/register`)
-                .send({
-                    name: 'Lead Analyst',
-                    username: 'e2e_l3',
-                    password: 'Password123!',
-                    role: 'L3'
-                });
+            const resL3 = await csrfRequest(anonAgent, 'post', `${BASE}/register`, {
+                name: 'Lead Analyst',
+                username: 'e2e_l3',
+                password: 'Password123!',
+                role: 'L3'
+            });
             expect(resL3.status).toBe(201);
             expect(resL3.body.analyst.username).toBe('e2e_l3');
 
-            const resL1 = await request(app)
-                .post(`${BASE}/register`)
-                .send({
-                    name: 'Tier 1 Analyst',
-                    username: 'e2e_l1',
-                    password: 'Password123!',
-                    role: 'L1'
-                });
+            const resL1 = await csrfRequest(anonAgent, 'post', `${BASE}/register`, {
+                name: 'Tier 1 Analyst',
+                username: 'e2e_l1',
+                password: 'Password123!',
+                role: 'L1'
+            });
             expect(resL1.status).toBe(201);
             expect(resL1.body.analyst.username).toBe('e2e_l1');
         });
 
         test('POST /register rejects duplicate username with 409', async () => {
-            const res = await request(app)
-                .post(`${BASE}/register`)
-                .send({
-                    name: 'Duplicate',
-                    username: 'e2e_l3',
-                    password: 'Password123!',
-                    role: 'L1'
-                });
+            const res = await csrfRequest(anonAgent, 'post', `${BASE}/register`, {
+                name: 'Duplicate',
+                username: 'e2e_l3',
+                password: 'Password123!',
+                role: 'L1'
+            });
             expect(res.status).toBe(409);
         });
 
-        test('POST /login sets HTTP-only jwt cookie for L3 and L1 agents', async () => {
-            const loginL3 = await l3Agent
-                .post(`${BASE}/login`)
-                .send({ username: 'e2e_l3', password: 'Password123!' });
+        test('POST /login sets an HTTP-only sid session cookie for L3 and L1 agents', async () => {
+            const loginL3 = await csrfRequest(l3Agent, 'post', `${BASE}/login`, {
+                username: 'e2e_l3',
+                password: 'Password123!'
+            });
             expect(loginL3.status).toBe(200);
-            expect(loginL3.headers['set-cookie']).toBeDefined();
+            const l3Sid = (loginL3.headers['set-cookie'] || []).find((c) => c.startsWith('sid='));
+            expect(l3Sid).toBeDefined();
+            expect(l3Sid).toMatch(/HttpOnly/i);
 
-            const loginL1 = await l1Agent
-                .post(`${BASE}/login`)
-                .send({ username: 'e2e_l1', password: 'Password123!' });
+            const loginL1 = await csrfRequest(l1Agent, 'post', `${BASE}/login`, {
+                username: 'e2e_l1',
+                password: 'Password123!'
+            });
             expect(loginL1.status).toBe(200);
-            expect(loginL1.headers['set-cookie']).toBeDefined();
+            expect((loginL1.headers['set-cookie'] || []).some((c) => c.startsWith('sid='))).toBe(true);
+        });
+
+        test('a CSRF token issued before login is rejected after login (session-bound)', async () => {
+            const agent = request.agent(app);
+            const preLoginToken = await fetchCsrfToken(agent);
+
+            const login = await agent
+                .post(`${BASE}/login`)
+                .set(CSRF_HEADER, preLoginToken)
+                .send({ username: 'e2e_l3', password: 'Password123!' });
+            expect(login.status).toBe(200);
+
+            // Identifier switched from IP to sid -> stale token must fail
+            const stale = await agent
+                .post(`${BASE}/admin/api-keys`)
+                .set(CSRF_HEADER, preLoginToken)
+                .send({ consumer_name: 'Stale Token Consumer' });
+            expect(stale.status).toBe(403);
+
+            // Re-fetching after login works and is the required client flow
+            const fresh = await csrfRequest(agent, 'post', `${BASE}/logout`);
+            expect(fresh.status).toBe(200);
         });
 
         test('GET /me returns authenticated user and rejects unauthenticated requests', async () => {
             const unauth = await request(app).get(`${BASE}/me`);
             expect(unauth.status).toBe(401);
-            
-            const auth = await l3Agent.get(`${BASE}/me`);
 
+            const auth = await l3Agent.get(`${BASE}/me`);
             expect(auth.status).toBe(200);
             expect(auth.body.logged_in).toBe(true);
             expect(auth.body.user.role).toBe('L3');
         });
 
         test('POST /admin/api-keys enforces L3 RBAC and issues key to L3', async () => {
-            const forbidden = await l1Agent
-                .post(`${BASE}/admin/api-keys`)
-                .send({ consumer_name: 'Unauthorized Consumer' });
+            const forbidden = await csrfRequest(l1Agent, 'post', `${BASE}/admin/api-keys`, {
+                consumer_name: 'Unauthorized Consumer'
+            });
             expect(forbidden.status).toBe(403);
+            expect(forbidden.body.error).toMatch(/Access Denied/);
 
-            const created = await l3Agent
-                .post(`${BASE}/admin/api-keys`)
-                .send({ consumer_name: 'E2E Winlogbeat' });
+            const created = await csrfRequest(l3Agent, 'post', `${BASE}/admin/api-keys`, {
+                consumer_name: 'E2E Winlogbeat'
+            });
             expect(created.status).toBe(201);
             expect(created.body.key).toMatch(/^cw_live_/);
             apiKey = created.body.key;
@@ -131,12 +199,21 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
     });
 
     // ── 2. Log Ingestion, Asset Discovery & Correlation ───────────────────
+    // M2M ingestion uses `Bearer cw_live_...` and is exempt from CSRF, so plain request(app) is used.
     describe('Log Ingestion -> Asset Discovery -> Correlation Engine', () => {
-        test('POST /logs rejects missing API key (401) and malformed payloads (400)', async () => {
-            const noKey = await request(app)
+        test('POST /logs rejects missing/invalid API keys and malformed payloads', async () => {
+            // No Authorization header: the global CSRF check runs before requireApiKey -> 403
+            const noAuth = await request(app)
                 .post(`${BASE}/logs`)
                 .send({ hostname: 'PC-1' });
-            expect(noKey.status).toBe(401);
+            expect(noAuth.status).toBe(403);
+
+            // cw_live_ prefix skips CSRF, then requireApiKey rejects the unknown key -> 401
+            const badKey = await request(app)
+                .post(`${BASE}/logs`)
+                .set('Authorization', 'Bearer cw_live_not_a_real_key')
+                .send({ hostname: 'PC-1' });
+            expect(badKey.status).toBe(401);
 
             const badPayload = await request(app)
                 .post(`${BASE}/logs`)
@@ -215,32 +292,40 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
 
     // ── 3. Incident Lifecycle & RBAC ──────────────────────────────────────
     describe('Incident Lifecycle & RBAC', () => {
-        test('PATCH /incidents/:id rejects L1 (403) and allows L3 status transitions', async () => {
-            const forbidden = await l1Agent
+        test('PATCH /incidents/:id without a CSRF token is rejected even for an authenticated L3', async () => {
+            const res = await l3Agent
                 .patch(`${BASE}/incidents/${createdIncidentId}`)
                 .send({ status: 'In Progress' });
-            expect(forbidden.status).toBe(403);
+            expect(res.status).toBe(403);
+            expect(res.body.error).toBe('Invalid or missing CSRF token');
+        });
 
-            const inProgress = await l3Agent
-                .patch(`${BASE}/incidents/${createdIncidentId}`)
-                .send({ status: 'In Progress' });
+        test('PATCH /incidents/:id rejects L1 (403) and allows L3 status transitions', async () => {
+            const forbidden = await csrfRequest(l1Agent, 'patch', `${BASE}/incidents/${createdIncidentId}`, {
+                status: 'In Progress'
+            });
+            expect(forbidden.status).toBe(403);
+            expect(forbidden.body.error).toMatch(/Access Denied/);
+
+            const inProgress = await csrfRequest(l3Agent, 'patch', `${BASE}/incidents/${createdIncidentId}`, {
+                status: 'In Progress'
+            });
             expect(inProgress.status).toBe(200);
             expect(inProgress.body.status).toBe('In Progress');
 
-            const resolved = await l3Agent
-                .patch(`${BASE}/incidents/${createdIncidentId}`)
-                .send({ status: 'Resolved' });
+            const resolved = await csrfRequest(l3Agent, 'patch', `${BASE}/incidents/${createdIncidentId}`, {
+                status: 'Resolved'
+            });
             expect(resolved.status).toBe(200);
             expect(resolved.body.status).toBe('Resolved');
         });
 
         test('DELETE /incidents/:id rejects L1 (403) and allows L3', async () => {
-            const forbidden = await l1Agent
-                .delete(`${BASE}/incidents/${createdIncidentId}`);
+            const forbidden = await csrfRequest(l1Agent, 'delete', `${BASE}/incidents/${createdIncidentId}`);
             expect(forbidden.status).toBe(403);
+            expect(forbidden.body.error).toMatch(/Access Denied/);
 
-            const deleted = await l3Agent
-                .delete(`${BASE}/incidents/${createdIncidentId}`);
+            const deleted = await csrfRequest(l3Agent, 'delete', `${BASE}/incidents/${createdIncidentId}`);
             expect(deleted.status).toBe(200);
             expect(deleted.body.deletedId).toBe(createdIncidentId);
         });
@@ -249,9 +334,12 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
     // ── 4. Logout ─────────────────────────────────────────────────────────
     describe('Session Logout', () => {
         test('POST /logout clears sid cookie and invalidates session', async () => {
-            const res = await l1Agent.post(`${BASE}/logout`);
+            const res = await csrfRequest(l1Agent, 'post', `${BASE}/logout`);
             expect(res.status).toBe(200);
-            expect(res.headers['set-cookie'][0]).toMatch(/sid=;/);
+            expect((res.headers['set-cookie'] || []).some((c) => /^sid=;/.test(c))).toBe(true);
+
+            const after = await l1Agent.get(`${BASE}/me`);
+            expect(after.status).toBe(401);
         });
     });
 });
