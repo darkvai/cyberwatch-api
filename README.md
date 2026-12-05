@@ -28,7 +28,7 @@ CyberWatch ingests security logs from Windows endpoints, firewalls, and custom a
   | `RULE_T1059_001_POWERSHELL` | T1059.001 — PowerShell | Single obfuscated PS execution |
   | `RULE_T1046_PORT_SCAN` | T1046 — Network Scan | ≥ 10 `Firewall_Deny` events in 1 min |
   | `RULE_T1070_001_LOG_CLEAR` | T1070.001 — Log Tampering | Single `Audit_Log_Cleared` event |
-  | `RULE_T1490_SHADOW_DELETE` | T1490 — Ransomware Prep | Shadow copy / recovery deletion |
+  | 
 
 - **Smart Incident Ticketing** — Incidents auto-deduplicate (partial unique index on active tickets per asset + rule), track `alert_count`, and enforce a **status FSM** (Open → In Progress → Escalated → Resolved).
 - **SLA Deadlines** — Each new ticket receives an auto-calculated `due_at` based on severity (Critical: 1 h, High: 4 h, Medium: 24 h, Low: 48 h).
