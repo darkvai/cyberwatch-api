@@ -1,6 +1,6 @@
 const express = require('express');
 const usersRouter= express.Router();
-const {requireAuth} = require('../middleware/authMiddleware.js');
+const {requireAuth,requireRole} = require('../middleware/authMiddleware.js');
 const {login_post,logout_post} = require('../controllers/authController.js');
 const {createAnalyst} = require('../controllers/analystController.js');
 const { RedisStore } = require('rate-limit-redis');
