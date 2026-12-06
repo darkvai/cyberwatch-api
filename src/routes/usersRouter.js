@@ -28,7 +28,7 @@ const loginLimiter = rateLimit({
 
 
 usersRouter.post('/login',loginLimiter,validate(loginSchema) ,login_post);
-usersRouter.post('/register',validate(registerSchema),createAnalyst);
+usersRouter.post('/register',​requireAuth, requireRole('L3'),validate(registerSchema),createAnalyst);
 
 usersRouter.post('/logout',logout_post);
 
