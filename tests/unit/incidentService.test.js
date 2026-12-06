@@ -36,15 +36,35 @@ describe('Incident Service Business Logic', () => {
             assignedTier: 'L1',
             tags: ['T1110']
         };
-        const savedLog = { _id: new mongoose.Types.ObjectId(), hostname: 'FINANCE-01' };
+        // Mirrors a real LogEvent: it has no hostname field; the hostname comes from the asset.
+        const savedLog = { _id: new mongoose.Types.ObjectId() };
+        const hostname = 'finance-01';
 
-        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id] });
-        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id] });
+        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id], hostname });
+        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id], hostname });
 
         const all = await Incident.find({ asset_id: assetId });
         expect(all).toHaveLength(1);
         expect(all[0].alert_count).toBe(2);
         expect(all[0].tags).toContain('T1110');
+        expect(all[0].title).toBe('[T1110] Brute Force on finance-01'); // F15
+    });
+
+    // ── F15: incident title ─────────────────────────────────────────────
+    test('never renders "undefined" in the title when no hostname is given', async () => {
+        const rule = {
+            id: 'RULE_T1070_001_LOG_CLEAR', mitre: 'T1070.001', name: 'Log Cleared',
+            matchEvent: 'Audit_Log_Cleared', threshold: 1, windowMs: 60000,
+            severity: 'Critical', assignedTier: 'L3', tags: ['T1070.001']
+        };
+        const savedLog = { _id: new mongoose.Types.ObjectId() };
+
+        const incident = await incidentService.createOrDedupeSystemIncident({
+            rule, savedLog, assetId: new mongoose.Types.ObjectId(), logIds: [savedLog._id]
+        });
+
+        expect(incident.title).not.toMatch(/undefined/);
+        expect(incident.title).toMatch(/^\[T1070\.001\] Log Cleared on \S/);
     });
 
     // ── Optimistic Locking ──────────────────────────────────────────────
@@ -147,10 +167,11 @@ describe('Incident Service Business Logic', () => {
             assignedTier: 'L1',
             tags: ['T1110']
         };
-        const savedLog = { _id: new mongoose.Types.ObjectId(), hostname: 'HR-PC' };
+        const savedLog = { _id: new mongoose.Types.ObjectId() };
+        const hostname = 'hr-pc';
 
         // 1. Create the first incident
-        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id] });
+        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id], hostname });
 
         // 2. Resolve it so it falls out of the partial unique index
         const first = await Incident.findOne({ asset_id: assetId, rule_id: rule.id });
@@ -158,7 +179,7 @@ describe('Incident Service Business Logic', () => {
         await first.save();
 
         // 3. A new alert should create a *second* ticket, not update the resolved one
-        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id] });
+        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id], hostname });
 
         const all = await Incident.find({ asset_id: assetId, rule_id: rule.id });
         expect(all).toHaveLength(2);

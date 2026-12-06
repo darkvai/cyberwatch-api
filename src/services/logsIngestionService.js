@@ -79,7 +79,7 @@ exports.saveLog = async (asset, { event_type, message, severity, command_line })
     
             const savedLog = await newLog.save();
             try {
-                await evaluate(savedLog, asset._id);
+                await evaluate(savedLog, asset._id, asset.hostname);
             } catch (err) {
                 console.error(`Correlation failed for log ${savedLog._id}:`, err);
             }

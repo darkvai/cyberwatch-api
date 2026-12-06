@@ -2,23 +2,15 @@ const Asset = require('../models/asset');
 
 
 exports.discoverAndRegisterAsset = async (hostname, ip_address) => {
-    // Standardize hostname to lowercase to prevent duplicates (e.g., DESKTOP vs desktop)
-    const normalizedHostname = hostname.toLowerCase();
-
-    return await Asset.findOneAndUpdate(
-        { hostname: normalizedHostname },
-        { 
-            $set: { ip_address: ip_address },
-            $setOnInsert: { criticality: 'Medium' } // Only sets on brand new assets
-        },
-        { 
-            upsert: true, // Creates the document if it doesn't exist
-            returnDocument: 'after',
-            setDefaultsOnInsert: true 
-        }
-    );
-
-    
+    const filter = { hostname: hostname.trim().toLowerCase() };
+    const update = { $set: { ip_address }, $setOnInsert: { criticality: 'Medium' } };
+    const opts = { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true };
+    try {
+        return await Asset.findOneAndUpdate(filter, update, opts);
+    } catch (err) {
+        if (err.code !== 11000) throw err;
+        return await Asset.findOneAndUpdate(filter, update, opts); 
+    }
 };
 
 exports.getAllAssets = async ()=>{

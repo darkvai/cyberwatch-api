@@ -12,7 +12,9 @@ const app = require('../../app');
 const Analyst = require('../../src/models/analyst');
 const ApiKey = require('../../src/models/ApiKey');
 const Incident = require('../../src/models/incident');
+const Asset = require('../../src/models/asset');
 const { provisionAnalyst } = require('../../src/services/analystService');
+const assetService = require('../../src/services/assetService');
 
 const os = require('os');
 
@@ -242,6 +244,12 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
                 .send({ invalid: 'data' });
             expect(badPayload.status).toBe(400);
         });
+        test('concurrent first sightings of a host create exactly one asset (F9)', async () => {
+            await Asset.syncIndexes();
+            await Promise.all(Array.from({ length: 10 }, () =>
+                assetService.discoverAndRegisterAsset('WIN-RACE-01', '10.0.0.9')));
+            expect(await Asset.countDocuments({ hostname: 'win-race-01' })).toBe(1);
+        });
 
         test('POST /logs with Winlogbeat 4688 (-enc) ingests log, registers asset, and triggers T1059.001 incident', async () => {
             const res = await request(app)
@@ -274,7 +282,9 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             expect(psIncident).toBeDefined();
             expect(psIncident.status).toBe('Open');
             expect(psIncident.due_at).toBeDefined();
-            createdIncidentId = psIncident._id;
+            createdIncidentId = psIncident._id; // set before further asserts so later lifecycle tests still run
+            // F15: title names the discovered asset (normalized hostname), never "undefined"
+            expect(psIncident.title).toBe('[T1059.001] Obfuscated or Suspicious PowerShell Execution on e2e-hr-pc');
         });
 
         test('POST /logs with 5x Winlogbeat 4625 triggers T1110 Brute Force incident', async () => {
@@ -295,6 +305,8 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             const bfIncident = incRes.body.find((i) => i.rule_id === 'RULE_T1110_BRUTE_FORCE');
             expect(bfIncident).toBeDefined();
             expect(bfIncident.related_logs).toHaveLength(5);
+            // F15 on the threshold (sliding-window) path
+            expect(bfIncident.title).toBe('[T1110] Brute Force Authentication Attempt on e2e-dc-01');
         });
 
         test('POST /logs accepts CEF firewall deny logs', async () => {

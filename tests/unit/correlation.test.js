@@ -22,7 +22,7 @@ describe('Correlation Engine Sliding Window', () => {
 
     test('triggers T1110 on 5th Auth_Failure within 2 minutes', async () => {
         const assetId = 'asset-1';
-        const log = { _id: 'log-1', hostname: 'PC-1', event_type: 'Auth_Failure' };
+        const log = { _id: 'log-1', event_type: 'Auth_Failure' };
 
         for (let i = 0; i < 4; i++) {
   await correlationEngine.evaluate({ ...log, _id: `log-t1110-${i}` }, assetId);
@@ -35,7 +35,7 @@ describe('Correlation Engine Sliding Window', () => {
 
     test('does NOT trigger T1110 if events expire outside the 2-minute window', async () => {
         const assetId = 'asset-2';
-        const log = { _id: 'log-2', hostname: 'PC-2', event_type: 'Auth_Failure' };
+        const log = { _id: 'log-2', event_type: 'Auth_Failure' };
 
         for (let i = 0; i < 4; i++) {
   await correlationEngine.evaluate({ ...log, _id: `log-t1110-${i}` }, assetId);
@@ -51,7 +51,7 @@ describe('Correlation Engine Sliding Window', () => {
     test('triggers T1490 immediately on shadow copy deletion', async () => {
         const log = {
             _id: 'log-3',
-            hostname: 'SRV-01',
+           
             event_type: 'Process_Creation',
             command_line: 'vssadmin delete shadows /all /quiet'
         };
@@ -69,7 +69,7 @@ describe('Correlation Engine Sliding Window', () => {
     test('triggers T1059.001 on obfuscated PowerShell (single-event rule)', async () => {
         const log = {
             _id: 'log-ps',
-            hostname: 'DEV-01',
+           
             event_type: 'Process_Creation',
             command_line: 'powershell.exe -encodedcommand ZABpAHIA'
         };
@@ -85,7 +85,7 @@ describe('Correlation Engine Sliding Window', () => {
     test('does NOT trigger T1059.001 for benign process creation', async () => {
         const log = {
             _id: 'log-benign',
-            hostname: 'DEV-01',
+           
             event_type: 'Process_Creation',
             command_line: 'notepad.exe readme.txt'
         };
@@ -97,7 +97,7 @@ describe('Correlation Engine Sliding Window', () => {
 
     test('resets the window after a threshold trigger', async () => {
         const assetId = 'asset-reset';
-        const log = { _id: 'log-r', hostname: 'PC-R', event_type: 'Auth_Failure' };
+        const log = { _id: 'log-r', event_type: 'Auth_Failure' };
 
         // Trigger once (5 events)
         for (let i = 0; i < 5; i++) {
@@ -112,4 +112,31 @@ describe('Correlation Engine Sliding Window', () => {
         }
     expect(incidentService.createOrDedupeSystemIncident).not.toHaveBeenCalled();
 });
+
+    // ── F15: the asset hostname must reach incident creation ────────────
+    // Real LogEvent documents have no hostname field, so it has to be passed explicitly.
+
+    test('passes the hostname through on the single-event path (T1490)', async () => {
+        const log = { _id: 'log-host-1', event_type: 'Process_Creation', command_line: 'vssadmin delete shadows /all /quiet' };
+
+        await correlationEngine.evaluate(log, 'asset-host-1', 'srv-01');
+
+        expect(incidentService.createOrDedupeSystemIncident).toHaveBeenCalledWith(
+            expect.objectContaining({ hostname: 'srv-01', assetId: 'asset-host-1' })
+        );
+    });
+
+    test('passes the hostname through on the threshold path (T1110)', async () => {
+        const assetId = 'asset-host-2';
+        const log = { event_type: 'Auth_Failure' };
+
+        for (let i = 0; i < 5; i++) {
+            await correlationEngine.evaluate({ ...log, _id: `log-host-t1110-${i}` }, assetId, 'pc-7');
+        }
+
+        expect(incidentService.createOrDedupeSystemIncident).toHaveBeenCalledTimes(1);
+        expect(incidentService.createOrDedupeSystemIncident).toHaveBeenCalledWith(
+            expect.objectContaining({ hostname: 'pc-7', assetId })
+        );
+    });
 });

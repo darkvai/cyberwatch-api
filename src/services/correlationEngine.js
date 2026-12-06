@@ -20,7 +20,7 @@ function evaluateInMemoryFallback(key, now, savedLog, rule) {
     return null;
 }
 
-exports.evaluate = async (savedLog, assetId) => {
+exports.evaluate = async (savedLog, assetId , hostname) => {
     const now = Date.now();
 
     // Find all rules that care about this specific event_type
@@ -39,7 +39,8 @@ exports.evaluate = async (savedLog, assetId) => {
                 rule,
                 savedLog,
                 assetId,
-                logIds: [savedLog._id]
+                logIds: [savedLog._id],
+                hostname
             });
             continue;
         }
@@ -78,7 +79,8 @@ exports.evaluate = async (savedLog, assetId) => {
                 rule,
                 savedLog,
                 assetId,
-                logIds: triggeringLogIds
+                logIds: triggeringLogIds,
+                hostname
             });
         }
     }

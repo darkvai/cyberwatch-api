@@ -56,7 +56,12 @@ const incidentSchema = new mongoose.Schema({
     last_seen: {
         type: Date,
         default: Date.now
-    }
+    },
+    assigned_tier: {
+        type: String, 
+        enum: ['L1','L2','L3'],
+        default: 'L1' 
+    },
 }, { 
     timestamps: true,
     optimisticConcurrency: true 

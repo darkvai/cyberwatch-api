@@ -5,7 +5,10 @@ const assetSchema = new Schema({
     hostname: {
         type:String,
         required: true,
-        index:true
+        index:true,
+        unique:true,
+        lowercase: true,
+        trim:true
     },
     ip_address: {
         type: String,

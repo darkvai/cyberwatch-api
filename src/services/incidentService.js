@@ -40,7 +40,7 @@ exports.addIncident = async (data,analyst_id) =>{
  * Creates a new incident or deduplicates into an existing one for system-generated (correlation) alerts.
  * Uses the partial unique index (asset_id + rule_id where status ∈ [Open, In Progress, Escalated]).
  */
-exports.createOrDedupeSystemIncident = async ({ rule, savedLog, assetId, logIds }) => {
+exports.createOrDedupeSystemIncident = async ({ rule, savedLog, assetId, logIds , hostname }) => {
     const openFilter = {
         asset_id: assetId,
         rule_id: rule.id,
@@ -64,7 +64,7 @@ exports.createOrDedupeSystemIncident = async ({ rule, savedLog, assetId, logIds 
     // 2. No active ticket – create a new one (triggers pre-save hook for sla_deadline)
     try {
         return await Incident.create({
-            title: `[${rule.mitre}] ${rule.name} on ${savedLog.hostname}`,
+            title: `[${rule.mitre}] ${rule.name} on ${hostname || 'Unkown Hostname'}`,
             description: `Detected ${rule.threshold} ${rule.matchEvent} events within ${rule.windowMs / 1000}s.`,
             rule_id: rule.id,
             severity: rule.severity,
