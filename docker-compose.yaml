@@ -50,7 +50,7 @@ services:
       - .env
     environment:
       PORT: 5000
-      MONGO_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongodb:27017/cyberwatch?authSource=cyberwatch
+      MONGO_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/cyberwatch?authSource=cyberwatch
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
     depends_on:
       mongodb:
