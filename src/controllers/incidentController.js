@@ -144,11 +144,10 @@ exports.escalateIncident = async (req, res) => {
 
     } catch (error) {
         console.error("Error escalating incident:", error);
-        
-        if (error.name === 'CastError') {
-            return res.status(400).json({ error: 'Invalid Incident ID format.' });
-        }
-        
+        if (error.name === 'CastError')     return res.status(400).json({ error: 'Invalid Incident ID format.' });
+        if (error.statusCode)               return res.status(error.statusCode).json({ error: error.message });
+        if (error.name === 'VersionError')  return res.status(409).json({ error: 'Version conflict' });
+        if (error.code === 11000)           return res.status(409).json({ error: 'An active incident already exists for this asset and rule.' });
         res.status(500).json({ error: 'Server error during escalation process.' });
-    }
+}
 };

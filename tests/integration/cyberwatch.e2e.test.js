@@ -341,6 +341,48 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             expect(resolved.body.status).toBe('Resolved');
         });
 
+        test('PUT /incidents/:id/escalate rejects L1 (403) and lets L3 escalate an Open incident', async () => {
+            const incRes = await l3Agent.get(`${BASE}/incidents`);
+            const bfIncident = incRes.body.find((i) => i.rule_id === 'RULE_T1110_BRUTE_FORCE' && i.status === 'Open');
+            expect(bfIncident).toBeDefined();
+
+            const forbidden = await csrfRequest(l1Agent, 'put', `${BASE}/incidents/${bfIncident._id}/escalate`, {
+                escalation_reason: 'L1 should not be able to escalate'
+            });
+            expect(forbidden.status).toBe(403);
+
+            const escalated = await csrfRequest(l3Agent, 'put', `${BASE}/incidents/${bfIncident._id}/escalate`, {
+                escalation_reason: 'Brute force against the DC, needs L3'
+            });
+            expect(escalated.status).toBe(200);
+            expect(escalated.body.incident.status).toBe('Escalated');
+            expect(escalated.body.incident.escalation_reason).toBe('Brute force against the DC, needs L3');
+
+            // Escalated → Escalated is not an allowed transition
+            const again = await csrfRequest(l3Agent, 'put', `${BASE}/incidents/${bfIncident._id}/escalate`, {
+                escalation_reason: 'Escalating twice'
+            });
+            expect(again.status).toBe(400);
+        });
+
+        test('PUT /incidents/:id/escalate cannot reopen a Resolved incident (400) — F5 regression', async () => {
+            const res = await csrfRequest(l3Agent, 'put', `${BASE}/incidents/${createdIncidentId}/escalate`, {
+                escalation_reason: 'Trying to bypass the terminal Resolved state'
+            });
+            expect(res.status).toBe(400);
+            expect(res.body.error).toMatch(/Invalid status transition/);
+
+            const after = await l3Agent.get(`${BASE}/incidents/${createdIncidentId}`);
+            expect(after.body.status).toBe('Resolved');
+        });
+
+        test('PUT /incidents/:id/escalate returns 404 for an unknown incident', async () => {
+            const res = await csrfRequest(l3Agent, 'put', `${BASE}/incidents/${'0'.repeat(24)}/escalate`, {
+                escalation_reason: 'Ghost ticket'
+            });
+            expect(res.status).toBe(404);
+        });
+
         test('DELETE /incidents/:id rejects L1 (403) and allows L3', async () => {
             const forbidden = await csrfRequest(l1Agent, 'delete', `${BASE}/incidents/${createdIncidentId}`);
             expect(forbidden.status).toBe(403);

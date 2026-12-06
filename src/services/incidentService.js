@@ -154,15 +154,29 @@ exports.deleteIncident = async (id) =>{
 }
 
 
-exports.escalateIncident = async (id,escalation_reason) =>{
-    return await Incident.findByIdAndUpdate(
-                id,
-                { 
-                    status: 'Escalated',
-                    escalation_reason: escalation_reason 
-                },
-                { new: true, runValidators: true, sanitizeFilter: false  } 
-            ).populate('asset_id', 'hostname ip_address')
-             .populate('analyst_id', 'name role');
-    
+exports.escalateIncident = async (id, escalation_reason) => {
+    const ticket = await Incident.findById(id);
+    if (!ticket) {
+        return null; // controller maps this to 404
+    }
+
+    // Escalation must follow the same status FSM as PATCH (F5)
+    const allowed = VALID_TRANSITIONS[ticket.status] || [];
+    if (!allowed.includes('Escalated')) {
+        const err = new Error(`Invalid status transition: ${ticket.status} → Escalated`);
+        err.statusCode = 400;
+        throw err;
+    }
+
+    ticket.status = 'Escalated';
+    ticket.escalation_reason = escalation_reason;
+
+    // save() runs validators and the optimisticConcurrency version check
+    await ticket.save();
+
+    return ticket.populate([
+        { path: 'asset_id', select: 'hostname ip_address criticality' },
+        { path: 'analyst_id', select: 'name role' }
+    ]);
+
 }

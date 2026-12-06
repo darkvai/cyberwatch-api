@@ -166,3 +166,44 @@ describe('Incident Service Business Logic', () => {
         expect(all.filter(i => i.status === 'Open')).toHaveLength(1);
     });
 });
+
+// ── Escalation (F5: escalation must respect the status FSM) ─────────────
+describe('Incident escalation', () => {
+    const makeTicket = (status) => Incident.create({
+        title: `Escalation test (${status})`,
+        description: 'Escalation FSM test ticket',
+        severity: 'High',
+        status
+    });
+
+    test.each(['Open', 'In Progress'])('escalates a %s ticket and stores the reason', async (status) => {
+        const ticket = await makeTicket(status);
+
+        const escalated = await incidentService.escalateIncident(ticket._id, 'Needs L3 review');
+
+        expect(escalated.status).toBe('Escalated');
+        expect(escalated.escalation_reason).toBe('Needs L3 review');
+
+        const stored = await Incident.findById(ticket._id);
+        expect(stored.status).toBe('Escalated');
+        expect(stored.escalation_reason).toBe('Needs L3 review');
+        expect(stored.__v).toBe(ticket.__v + 1); // went through save() + optimistic concurrency
+    });
+
+    test.each(['Resolved', 'Escalated', 'Flagged'])('rejects escalating a %s ticket with statusCode 400', async (status) => {
+        const ticket = await makeTicket(status);
+
+        await expect(
+            incidentService.escalateIncident(ticket._id, 'Should not be allowed')
+        ).rejects.toMatchObject({ statusCode: 400 });
+
+        const stored = await Incident.findById(ticket._id);
+        expect(stored.status).toBe(status);          // unchanged
+        expect(stored.escalation_reason).toBeNull(); // nothing written
+    });
+
+    test('returns null for an unknown incident id', async () => {
+        const result = await incidentService.escalateIncident(new mongoose.Types.ObjectId(), 'Missing');
+        expect(result).toBeNull();
+    });
+});
