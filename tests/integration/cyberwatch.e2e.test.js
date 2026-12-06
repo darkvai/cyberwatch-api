@@ -9,8 +9,10 @@ const { closeRedis } = require('../../src/config/redis');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 const app = require('../../app');
+const Analyst = require('../../src/models/analyst');
 const ApiKey = require('../../src/models/ApiKey');
 const Incident = require('../../src/models/incident');
+const { provisionAnalyst } = require('../../src/services/analystService');
 
 const os = require('os');
 
@@ -21,6 +23,11 @@ beforeAll(async () => {
     await mongoose.connect(mongoServer.getUri(), { serverSelectionTimeoutMS: 5000, runtimeAdapters: { os } });
     await Incident.syncIndexes();
     await ApiKey.syncIndexes();
+    await Analyst.syncIndexes(); // unique username index -> 409 on duplicates
+
+    // /register is L3-only, so the first L3 is bootstrapped through the service layer,
+    // exactly like scripts/seed-admin.js does in production.
+    await provisionAnalyst({ name: 'Lead Analyst', username: 'e2e_l3', password: 'Password123!', role: 'L3' });
 }, 60_000);
 
 afterAll(async () => {
@@ -93,37 +100,18 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
 
     // ── 1. Authentication & RBAC ──────────────────────────────────────────
     describe('Authentication & RBAC', () => {
-        test('POST /register provisions L3 and L1 analysts', async () => {
-            const resL3 = await csrfRequest(anonAgent, 'post', `${BASE}/register`, {
-                name: 'Lead Analyst',
-                username: 'e2e_l3',
+        test('POST /register rejects anonymous callers (401) — F1 regression', async () => {
+            const res = await csrfRequest(anonAgent, 'post', `${BASE}/register`, {
+                name: 'Intruder',
+                username: 'intruder',
                 password: 'Password123!',
                 role: 'L3'
             });
-            expect(resL3.status).toBe(201);
-            expect(resL3.body.analyst.username).toBe('e2e_l3');
-
-            const resL1 = await csrfRequest(anonAgent, 'post', `${BASE}/register`, {
-                name: 'Tier 1 Analyst',
-                username: 'e2e_l1',
-                password: 'Password123!',
-                role: 'L1'
-            });
-            expect(resL1.status).toBe(201);
-            expect(resL1.body.analyst.username).toBe('e2e_l1');
+            expect(res.status).toBe(401);
+            expect(await Analyst.exists({ username: 'intruder' })).toBeNull();
         });
 
-        test('POST /register rejects duplicate username with 409', async () => {
-            const res = await csrfRequest(anonAgent, 'post', `${BASE}/register`, {
-                name: 'Duplicate',
-                username: 'e2e_l3',
-                password: 'Password123!',
-                role: 'L1'
-            });
-            expect(res.status).toBe(409);
-        });
-
-        test('POST /login sets an HTTP-only sid session cookie for L3 and L1 agents', async () => {
+        test('POST /login sets an HTTP-only sid session cookie for the seeded L3', async () => {
             const loginL3 = await csrfRequest(l3Agent, 'post', `${BASE}/login`, {
                 username: 'e2e_l3',
                 password: 'Password123!'
@@ -132,6 +120,17 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             const l3Sid = (loginL3.headers['set-cookie'] || []).find((c) => c.startsWith('sid='));
             expect(l3Sid).toBeDefined();
             expect(l3Sid).toMatch(/HttpOnly/i);
+        });
+
+        test('POST /register lets an L3 provision an L1, who can then log in', async () => {
+            const created = await csrfRequest(l3Agent, 'post', `${BASE}/register`, {
+                name: 'Tier 1 Analyst',
+                username: 'e2e_l1',
+                password: 'Password123!',
+                role: 'L1'
+            });
+            expect(created.status).toBe(201);
+            expect(created.body.analyst.username).toBe('e2e_l1');
 
             const loginL1 = await csrfRequest(l1Agent, 'post', `${BASE}/login`, {
                 username: 'e2e_l1',
@@ -139,6 +138,28 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             });
             expect(loginL1.status).toBe(200);
             expect((loginL1.headers['set-cookie'] || []).some((c) => c.startsWith('sid='))).toBe(true);
+        });
+
+        test('POST /register rejects L1 callers (403) — F1 regression', async () => {
+            const res = await csrfRequest(l1Agent, 'post', `${BASE}/register`, {
+                name: 'Self Promotion',
+                username: 'l1_made_l3',
+                password: 'Password123!',
+                role: 'L3'
+            });
+            expect(res.status).toBe(403);
+            expect(res.body.error).toMatch(/Access Denied/);
+            expect(await Analyst.exists({ username: 'l1_made_l3' })).toBeNull();
+        });
+
+        test('POST /register rejects duplicate username with 409', async () => {
+            const res = await csrfRequest(l3Agent, 'post', `${BASE}/register`, {
+                name: 'Duplicate',
+                username: 'e2e_l3',
+                password: 'Password123!',
+                role: 'L1'
+            });
+            expect(res.status).toBe(409);
         });
 
         test('a CSRF token issued before login is rejected after login (session-bound)', async () => {
