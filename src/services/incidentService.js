@@ -1,61 +1,60 @@
-const Incident = require('../models/incident'); 
+const Incident = require('../models/incident');
 
 // Valid status transitions (Finite State Machine)
 const VALID_TRANSITIONS = {
-    'Open':        ['In Progress', 'Escalated', 'Resolved'],
+    Open: ['In Progress', 'Escalated', 'Resolved'],
     'In Progress': ['Escalated', 'Resolved'],
-    'Escalated':   ['In Progress', 'Resolved'],
-    'Resolved':    [],       // terminal state – no transitions allowed
-    'Flagged':     ['Open', 'Resolved']
+    Escalated: ['In Progress', 'Resolved'],
+    Resolved: [], // terminal state – no transitions allowed
+    Flagged: ['Open', 'Resolved'],
 };
 
-exports.allIncidents = async ()=>{
-        return await Incident.find()
-            .populate('asset_id', 'hostname ip_address criticality') // Only fetch specific fields
-            .populate('log_id', 'event_type message severity createdAt')
-            .populate('analyst_id', 'name role')
-            .sort({ createdAt: -1 }); 
+exports.allIncidents = async () => {
+    return await Incident.find()
+        .populate('asset_id', 'hostname ip_address criticality') // Only fetch specific fields
+        .populate('log_id', 'event_type message severity createdAt')
+        .populate('analyst_id', 'name role')
+        .sort({ createdAt: -1 });
+};
 
-        
-}
-
-exports.addIncident = async (data,analyst_id) =>{
+exports.addIncident = async (data, analyst_id) => {
     const ticketData = {
-                ...data,
-                analyst_id: analyst_id 
-            };
-    
+        ...data,
+        analyst_id: analyst_id,
+    };
+
     const newIncident = new Incident(ticketData);
-            
-            // 1. Save the document to the database first
-    await newIncident.save(); 
-    
-            // 2. Hydrate the document with the Asset data
+
+    // 1. Save the document to the database first
+    await newIncident.save();
+
+    // 2. Hydrate the document with the Asset data
     await newIncident.populate('asset_id', 'hostname ip_address criticality');
-    
+
     return newIncident;
-}
+};
 
 /**
  * Creates a new incident or deduplicates into an existing one for system-generated (correlation) alerts.
  * Uses the partial unique index (asset_id + rule_id where status ∈ [Open, In Progress, Escalated]).
  */
-exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds , hostname }) => {
+exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds, hostname }) => {
     const openFilter = {
         asset_id: assetId,
         rule_id: rule.id,
-        status: { $in: ['Open', 'In Progress', 'Escalated'] }
+        status: { $in: ['Open', 'In Progress', 'Escalated'] },
     };
 
     const atomicUpdate = {
         $inc: { alert_count: 1 },
         $addToSet: { related_logs: { $each: logIds } },
-        $set: { last_seen: new Date() }
+        $set: { last_seen: new Date() },
     };
 
     // 1. Fast atomic dedupe path (zero lost increments under concurrent bursts)
     const updated = await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
-        returnDocument: 'after', sanitizeFilter: false
+        returnDocument: 'after',
+        sanitizeFilter: false,
     });
     if (updated) {
         return updated;
@@ -74,21 +73,21 @@ exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds , hostname
             status: 'Open',
             alert_count: 1,
             last_seen: new Date(),
-            tags: rule.tags || []
+            tags: rule.tags || [],
         });
     } catch (err) {
         // 3. Wave-1 create race: another worker inserted the open ticket first -> atomically merge into it
         if (err.code === 11000) {
             return await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
-                returnDocument: 'after',sanitizeFilter: false
+                returnDocument: 'after',
+                sanitizeFilter: false,
             });
         }
         throw err;
     }
 };
 
-
-exports.updateIncidentStatus = async (id, newStatus, expectedVersion) =>{
+exports.updateIncidentStatus = async (id, newStatus, expectedVersion) => {
     // If a version number was supplied, use optimistic concurrency control
     if (expectedVersion !== undefined) {
         const ticket = await Incident.findById(id);
@@ -101,9 +100,7 @@ exports.updateIncidentStatus = async (id, newStatus, expectedVersion) =>{
         // Status FSM validation
         const allowed = VALID_TRANSITIONS[ticket.status];
         if (allowed && !allowed.includes(newStatus)) {
-            const err = new Error(
-                `Invalid status transition: ${ticket.status} → ${newStatus}`
-            );
+            const err = new Error(`Invalid status transition: ${ticket.status} → ${newStatus}`);
             err.statusCode = 400;
             throw err;
         }
@@ -115,7 +112,7 @@ exports.updateIncidentStatus = async (id, newStatus, expectedVersion) =>{
         }
 
         ticket.status = newStatus;
-        await ticket.save();   // increments __v via optimisticConcurrency
+        await ticket.save(); // increments __v via optimisticConcurrency
         return ticket;
     }
 
@@ -129,9 +126,7 @@ exports.updateIncidentStatus = async (id, newStatus, expectedVersion) =>{
 
     const allowed = VALID_TRANSITIONS[ticket.status];
     if (allowed && !allowed.includes(newStatus)) {
-        const err = new Error(
-            `Invalid status transition: ${ticket.status} → ${newStatus}`
-        );
+        const err = new Error(`Invalid status transition: ${ticket.status} → ${newStatus}`);
         err.statusCode = 400;
         throw err;
     }
@@ -139,20 +134,18 @@ exports.updateIncidentStatus = async (id, newStatus, expectedVersion) =>{
     ticket.status = newStatus;
     await ticket.save();
     return ticket;
-}
+};
 
-exports.getIncidentById = async (id) =>{
+exports.getIncidentById = async (id) => {
     return await Incident.findById(id)
-                .populate('asset_id', 'hostname ip_address criticality')
-                .populate('log_id', 'event_type message severity createdAt')
-                .populate('analyst_id', 'name role');
-    
-}
+        .populate('asset_id', 'hostname ip_address criticality')
+        .populate('log_id', 'event_type message severity createdAt')
+        .populate('analyst_id', 'name role');
+};
 
-exports.deleteIncident = async (id) =>{
+exports.deleteIncident = async (id) => {
     return await Incident.findByIdAndDelete(id);
-}
-
+};
 
 exports.escalateIncident = async (id, escalation_reason) => {
     const ticket = await Incident.findById(id);
@@ -176,7 +169,6 @@ exports.escalateIncident = async (id, escalation_reason) => {
 
     return ticket.populate([
         { path: 'asset_id', select: 'hostname ip_address criticality' },
-        { path: 'analyst_id', select: 'name role' }
+        { path: 'analyst_id', select: 'name role' },
     ]);
-
-}
+};

@@ -5,8 +5,7 @@ const { redis, isRedisReady } = require('../config/redis');
 
 const SESSION_TTL_SECONDS = 8 * 60 * 60;
 
-const SESSION_PREFIX = "cw:session:";
-
+const SESSION_PREFIX = 'cw:session:';
 
 /**
  * Authenticates an Analyst and generates a signed JWT.
@@ -24,19 +23,22 @@ exports.loginAnalyst = async (username, rawPassword) => {
         throw new Error('Invalid username or password.');
     }
 
-    if(isRedisReady()){
+    if (isRedisReady()) {
         //Generating a hash for sessionID.
         const sessionId = crypto.randomBytes(32).toString('hex');
         const sessionData = {
             id: analyst._id.toString(),
             username: analyst.username,
-            role: analyst.role
-    };
+            role: analyst.role,
+        };
         //Setting cw:session:<id> key in redis for cahing session with a TTL of 8 hours(standard shift).
-        await redis.set(`${SESSION_PREFIX}${sessionId}`,JSON.stringify(sessionData),'EX',SESSION_TTL_SECONDS);
+        await redis.set(
+            `${SESSION_PREFIX}${sessionId}`,
+            JSON.stringify(sessionData),
+            'EX',
+            SESSION_TTL_SECONDS
+        );
 
-        return { analyst, sessionId}; //returning sessionId instead of token to avoid exposing sensitive data.
+        return { analyst, sessionId }; //returning sessionId instead of token to avoid exposing sensitive data.
     }
-
-    
 };

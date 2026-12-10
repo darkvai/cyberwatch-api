@@ -25,7 +25,12 @@ const envSchema = z.object({
     ),
 
     ORIGIN: requiredInProd(z.string(), 'http://localhost:3000')
-        .transform((s) => s.split(',').map((o) => o.trim()).filter(Boolean))
+        .transform((s) =>
+            s
+                .split(',')
+                .map((o) => o.trim())
+                .filter(Boolean)
+        )
         .pipe(z.array(z.url()).min(1)),
 });
 

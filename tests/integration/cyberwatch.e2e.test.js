@@ -29,7 +29,12 @@ beforeAll(async () => {
 
     // /register is L3-only, so the first L3 is bootstrapped through the service layer,
     // exactly like scripts/seed-admin.js does in production.
-    await provisionAnalyst({ name: 'Lead Analyst', username: 'e2e_l3', password: 'Password123!', role: 'L3' });
+    await provisionAnalyst({
+        name: 'Lead Analyst',
+        username: 'e2e_l3',
+        password: 'Password123!',
+        role: 'L3',
+    });
 }, 60_000);
 
 afterAll(async () => {
@@ -107,7 +112,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
                 name: 'Intruder',
                 username: 'intruder',
                 password: 'Password123!',
-                role: 'L3'
+                role: 'L3',
             });
             expect(res.status).toBe(401);
             expect(await Analyst.exists({ username: 'intruder' })).toBeNull();
@@ -116,7 +121,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
         test('POST /login sets an HTTP-only sid session cookie for the seeded L3', async () => {
             const loginL3 = await csrfRequest(l3Agent, 'post', `${BASE}/login`, {
                 username: 'e2e_l3',
-                password: 'Password123!'
+                password: 'Password123!',
             });
             expect(loginL3.status).toBe(200);
             const l3Sid = (loginL3.headers['set-cookie'] || []).find((c) => c.startsWith('sid='));
@@ -129,14 +134,14 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
                 name: 'Tier 1 Analyst',
                 username: 'e2e_l1',
                 password: 'Password123!',
-                role: 'L1'
+                role: 'L1',
             });
             expect(created.status).toBe(201);
             expect(created.body.analyst.username).toBe('e2e_l1');
 
             const loginL1 = await csrfRequest(l1Agent, 'post', `${BASE}/login`, {
                 username: 'e2e_l1',
-                password: 'Password123!'
+                password: 'Password123!',
             });
             expect(loginL1.status).toBe(200);
             expect((loginL1.headers['set-cookie'] || []).some((c) => c.startsWith('sid='))).toBe(true);
@@ -147,7 +152,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
                 name: 'Self Promotion',
                 username: 'l1_made_l3',
                 password: 'Password123!',
-                role: 'L3'
+                role: 'L3',
             });
             expect(res.status).toBe(403);
             expect(res.body.error).toMatch(/Access Denied/);
@@ -159,7 +164,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
                 name: 'Duplicate',
                 username: 'e2e_l3',
                 password: 'Password123!',
-                role: 'L1'
+                role: 'L1',
             });
             expect(res.status).toBe(409);
         });
@@ -198,13 +203,13 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
 
         test('POST /admin/api-keys enforces L3 RBAC and issues key to L3', async () => {
             const forbidden = await csrfRequest(l1Agent, 'post', `${BASE}/admin/api-keys`, {
-                consumer_name: 'Unauthorized Consumer'
+                consumer_name: 'Unauthorized Consumer',
             });
             expect(forbidden.status).toBe(403);
             expect(forbidden.body.error).toMatch(/Access Denied/);
 
             const created = await csrfRequest(l3Agent, 'post', `${BASE}/admin/api-keys`, {
-                consumer_name: 'E2E Winlogbeat'
+                consumer_name: 'E2E Winlogbeat',
             });
             expect(created.status).toBe(201);
             expect(created.body.key).toMatch(/^cw_live_/);
@@ -226,9 +231,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
     describe('Log Ingestion -> Asset Discovery -> Correlation Engine', () => {
         test('POST /logs rejects missing/invalid API keys and malformed payloads', async () => {
             // No Authorization header: the global CSRF check runs before requireApiKey -> 403
-            const noAuth = await request(app)
-                .post(`${BASE}/logs`)
-                .send({ hostname: 'PC-1' });
+            const noAuth = await request(app).post(`${BASE}/logs`).send({ hostname: 'PC-1' });
             expect(noAuth.status).toBe(403);
 
             // cw_live_ prefix skips CSRF, then requireApiKey rejects the unknown key -> 401
@@ -246,8 +249,11 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
         });
         test('concurrent first sightings of a host create exactly one asset (F9)', async () => {
             await Asset.syncIndexes();
-            await Promise.all(Array.from({ length: 10 }, () =>
-                assetService.discoverAndRegisterAsset('WIN-RACE-01', '10.0.0.9')));
+            await Promise.all(
+                Array.from({ length: 10 }, () =>
+                    assetService.discoverAndRegisterAsset('WIN-RACE-01', '10.0.0.9')
+                )
+            );
             expect(await Asset.countDocuments({ hostname: 'win-race-01' })).toBe(1);
         });
 
@@ -259,7 +265,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
                     host: { hostname: 'E2E-HR-PC', ip: ['10.10.1.25'] },
                     event: { code: '4688', severity: 'high' },
                     process: { command_line: 'powershell.exe -enc SQBFAFgA' },
-                    message: 'Suspicious PowerShell execution'
+                    message: 'Suspicious PowerShell execution',
                 });
 
             expect(res.status).toBe(201);
@@ -284,7 +290,9 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             expect(psIncident.due_at).toBeDefined();
             createdIncidentId = psIncident._id; // set before further asserts so later lifecycle tests still run
             // F15: title names the discovered asset (normalized hostname), never "undefined"
-            expect(psIncident.title).toBe('[T1059.001] Obfuscated or Suspicious PowerShell Execution on e2e-hr-pc');
+            expect(psIncident.title).toBe(
+                '[T1059.001] Obfuscated or Suspicious PowerShell Execution on e2e-hr-pc'
+            );
         });
 
         test('POST /logs with 5x Winlogbeat 4625 triggers T1110 Brute Force incident', async () => {
@@ -295,7 +303,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
                     .send({
                         host: { hostname: 'E2E-DC-01', ip: ['10.10.0.5'] },
                         event: { code: '4625', severity: 'high' },
-                        message: `Failed logon attempt #${i + 1}`
+                        message: `Failed logon attempt #${i + 1}`,
                     });
                 expect(res.status).toBe(201);
             }
@@ -314,7 +322,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
                 .post(`${BASE}/logs`)
                 .set('Authorization', `Bearer ${apiKey}`)
                 .send({
-                    raw: 'CEF:0|Fortinet|FortiGate|7.0|Deny|Port scan|7|src=10.10.9.9 shost=E2E-FW-01'
+                    raw: 'CEF:0|Fortinet|FortiGate|7.0|Deny|Port scan|7|src=10.10.9.9 shost=E2E-FW-01',
                 });
             expect(res.status).toBe(201);
 
@@ -335,19 +343,19 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
 
         test('PATCH /incidents/:id rejects L1 (403) and allows L3 status transitions', async () => {
             const forbidden = await csrfRequest(l1Agent, 'patch', `${BASE}/incidents/${createdIncidentId}`, {
-                status: 'In Progress'
+                status: 'In Progress',
             });
             expect(forbidden.status).toBe(403);
             expect(forbidden.body.error).toMatch(/Access Denied/);
 
             const inProgress = await csrfRequest(l3Agent, 'patch', `${BASE}/incidents/${createdIncidentId}`, {
-                status: 'In Progress'
+                status: 'In Progress',
             });
             expect(inProgress.status).toBe(200);
             expect(inProgress.body.status).toBe('In Progress');
 
             const resolved = await csrfRequest(l3Agent, 'patch', `${BASE}/incidents/${createdIncidentId}`, {
-                status: 'Resolved'
+                status: 'Resolved',
             });
             expect(resolved.status).toBe(200);
             expect(resolved.body.status).toBe('Resolved');
@@ -355,31 +363,43 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
 
         test('PUT /incidents/:id/escalate rejects L1 (403) and lets L3 escalate an Open incident', async () => {
             const incRes = await l3Agent.get(`${BASE}/incidents`);
-            const bfIncident = incRes.body.find((i) => i.rule_id === 'RULE_T1110_BRUTE_FORCE' && i.status === 'Open');
+            const bfIncident = incRes.body.find(
+                (i) => i.rule_id === 'RULE_T1110_BRUTE_FORCE' && i.status === 'Open'
+            );
             expect(bfIncident).toBeDefined();
 
-            const forbidden = await csrfRequest(l1Agent, 'put', `${BASE}/incidents/${bfIncident._id}/escalate`, {
-                escalation_reason: 'L1 should not be able to escalate'
-            });
+            const forbidden = await csrfRequest(
+                l1Agent,
+                'put',
+                `${BASE}/incidents/${bfIncident._id}/escalate`,
+                {
+                    escalation_reason: 'L1 should not be able to escalate',
+                }
+            );
             expect(forbidden.status).toBe(403);
 
-            const escalated = await csrfRequest(l3Agent, 'put', `${BASE}/incidents/${bfIncident._id}/escalate`, {
-                escalation_reason: 'Brute force against the DC, needs L3'
-            });
+            const escalated = await csrfRequest(
+                l3Agent,
+                'put',
+                `${BASE}/incidents/${bfIncident._id}/escalate`,
+                {
+                    escalation_reason: 'Brute force against the DC, needs L3',
+                }
+            );
             expect(escalated.status).toBe(200);
             expect(escalated.body.incident.status).toBe('Escalated');
             expect(escalated.body.incident.escalation_reason).toBe('Brute force against the DC, needs L3');
 
             // Escalated → Escalated is not an allowed transition
             const again = await csrfRequest(l3Agent, 'put', `${BASE}/incidents/${bfIncident._id}/escalate`, {
-                escalation_reason: 'Escalating twice'
+                escalation_reason: 'Escalating twice',
             });
             expect(again.status).toBe(400);
         });
 
         test('PUT /incidents/:id/escalate cannot reopen a Resolved incident (400) — F5 regression', async () => {
             const res = await csrfRequest(l3Agent, 'put', `${BASE}/incidents/${createdIncidentId}/escalate`, {
-                escalation_reason: 'Trying to bypass the terminal Resolved state'
+                escalation_reason: 'Trying to bypass the terminal Resolved state',
             });
             expect(res.status).toBe(400);
             expect(res.body.error).toMatch(/Invalid status transition/);
@@ -390,7 +410,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
 
         test('PUT /incidents/:id/escalate returns 404 for an unknown incident', async () => {
             const res = await csrfRequest(l3Agent, 'put', `${BASE}/incidents/${'0'.repeat(24)}/escalate`, {
-                escalation_reason: 'Ghost ticket'
+                escalation_reason: 'Ghost ticket',
             });
             expect(res.status).toBe(404);
         });

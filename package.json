@@ -1,58 +1,58 @@
 {
-  "name": "cyberwatch",
-  "version": "1.0.0",
-  "description": "",
-  "main": "server.js",
-  "scripts": {
-    "test": "jest --runInBand",
-    "start": "node server.js",
-    "seed:admin": "node scripts/seed-admin.js",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/darkvai/CyberWatch.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/darkvai/CyberWatch/issues"
-  },
-  "homepage": "https://github.com/darkvai/CyberWatch#readme",
-  "dependencies": {
-    "bcrypt": "^6.0.0",
-    "cookie-parser": "^1.4.7",
-    "cors": "^2.8.6",
-    "csrf-csrf": "^4.1.0",
-    "dotenv": "^17.4.2",
-    "express": "^5.2.1",
-    "express-rate-limit": "^8.5.1",
-    "ioredis": "^6.1.0",
-    "mongoose": "^9.4.1",
-    "rate-limit-redis": "^6.0.2",
-    "swagger-ui-express": "^5.0.1",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.2.0",
-    "eslint-plugin-jest": "^29.17.4",
-    "globals": "^17.15.0",
-    "jest": "^29.7.0",
-    "mongodb-memory-server": "^11.4.0",
-    "prettier": "^3.10.2",
-    "supertest": "^7.3.2"
-  },
-  "jest": {
-    "testEnvironment": "node",
-    "setupFilesAfterEnv": [
-      "<rootDir>/tests/setupRedis.js"
-    ]
-  }
+    "name": "cyberwatch",
+    "version": "1.0.0",
+    "description": "",
+    "main": "server.js",
+    "scripts": {
+        "test": "jest --runInBand",
+        "start": "node server.js",
+        "seed:admin": "node scripts/seed-admin.js",
+        "lint": "eslint .",
+        "lint:fix": "eslint . --fix",
+        "format": "prettier --write .",
+        "format:check": "prettier --check ."
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/darkvai/CyberWatch.git"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "type": "commonjs",
+    "bugs": {
+        "url": "https://github.com/darkvai/CyberWatch/issues"
+    },
+    "homepage": "https://github.com/darkvai/CyberWatch#readme",
+    "dependencies": {
+        "bcrypt": "^6.0.0",
+        "cookie-parser": "^1.4.7",
+        "cors": "^2.8.6",
+        "csrf-csrf": "^4.1.0",
+        "dotenv": "^17.4.2",
+        "express": "^5.2.1",
+        "express-rate-limit": "^8.5.1",
+        "ioredis": "^6.1.0",
+        "mongoose": "^9.4.1",
+        "rate-limit-redis": "^6.0.2",
+        "swagger-ui-express": "^5.0.1",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "eslint": "^10.16.0",
+        "eslint-config-prettier": "^10.2.0",
+        "eslint-plugin-jest": "^29.17.4",
+        "globals": "^17.15.0",
+        "jest": "^29.7.0",
+        "mongodb-memory-server": "^11.4.0",
+        "prettier": "^3.10.2",
+        "supertest": "^7.3.2"
+    },
+    "jest": {
+        "testEnvironment": "node",
+        "setupFilesAfterEnv": [
+            "<rootDir>/tests/setupRedis.js"
+        ]
+    }
 }

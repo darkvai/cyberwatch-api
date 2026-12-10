@@ -7,38 +7,38 @@ const parsedTestDb = Number.parseInt(env.REDIS_TEST_DB || '1', 10);
 const testDb = Number.isFinite(parsedTestDb) ? parsedTestDb : 1;
 
 const redis = new Redis(redisUrl, {
-  db: isTest ? testDb : 0,
-  maxRetriesPerRequest: 2,
-  connectTimeout: 5000,
-  retryStrategy(times) {
-    if (isTest && times > 3) return null;
-    return Math.min(times * 200, 2000);
-  }
+    db: isTest ? testDb : 0,
+    maxRetriesPerRequest: 2,
+    connectTimeout: 5000,
+    retryStrategy(times) {
+        if (isTest && times > 3) return null;
+        return Math.min(times * 200, 2000);
+    },
 });
 
 redis.on('connect', () => {
-  if (!isTest) {
-    console.log('[Redis] Connected');
-  }
+    if (!isTest) {
+        console.log('[Redis] Connected');
+    }
 });
 
 redis.on('error', (err) => {
-  if (!isTest) {
-    console.error('[Redis] Error:', err.message);
-  }
+    if (!isTest) {
+        console.error('[Redis] Error:', err.message);
+    }
 });
 
 function isRedisReady() {
-  return redis.status === 'ready';
+    return redis.status === 'ready';
 }
 
 async function closeRedis() {
-  if (redis.status === 'end') return;
-  try {
-    await redis.quit();
-  } catch (_) {
-    redis.disconnect();
-  }
+    if (redis.status === 'end') return;
+    try {
+        await redis.quit();
+    } catch (_) {
+        redis.disconnect();
+    }
 }
 const SLIDING_WINDOW_LUA = `
 local key = KEYS[1]
@@ -70,8 +70,8 @@ return { 0, count, {} }
 `;
 
 redis.defineCommand('evaluateSlidingWindow', {
-  numberOfKeys: 1,
-  lua: SLIDING_WINDOW_LUA
+    numberOfKeys: 1,
+    lua: SLIDING_WINDOW_LUA,
 });
 
 module.exports = { redis, isRedisReady, closeRedis };

@@ -6,8 +6,8 @@ describe('Log Normalization Business Logic', () => {
             body: {
                 host: { hostname: 'DC-01', ip: ['10.0.0.5'] },
                 event: { code: '4625', severity: 'high' },
-                message: 'Failed logon'
-            }
+                message: 'Failed logon',
+            },
         });
         expect(res.event_type).toBe('Auth_Failure');
         expect(res.severity).toBe('High');
@@ -18,8 +18,8 @@ describe('Log Normalization Business Logic', () => {
             body: {
                 host: { hostname: 'HR-PC' },
                 event: { code: '4688' },
-                process: { command_line: 'powershell -enc SQBFAFgA' }
-            }
+                process: { command_line: 'powershell -enc SQBFAFgA' },
+            },
         });
         expect(res.event_type).toBe('Process_Creation');
         expect(res.command_line).toContain('-enc');
@@ -27,7 +27,7 @@ describe('Log Normalization Business Logic', () => {
 
     test('maps CEF deny logs to Firewall_Deny', () => {
         const res = normalizePayload({
-            body: { raw: 'CEF:0|Fortinet|FortiGate|7.0|Deny|Port scan|7|src=10.0.0.9 shost=FW-01' }
+            body: { raw: 'CEF:0|Fortinet|FortiGate|7.0|Deny|Port scan|7|src=10.0.0.9 shost=FW-01' },
         });
         expect(res.event_type).toBe('Firewall_Deny');
         expect(res.severity).toBe('High');
@@ -59,8 +59,8 @@ describe('Log Normalization Business Logic', () => {
                 ip_address: '192.168.1.10',
                 event_type: 'USB_Insert',
                 message: 'USB device inserted',
-                severity: 'Low'
-            }
+                severity: 'Low',
+            },
         });
         expect(res.hostname).toBe('AGENT-01');
         expect(res.event_type).toBe('USB_Insert');
@@ -69,7 +69,7 @@ describe('Log Normalization Business Logic', () => {
 
     test('extracts hostname and ip from CEF extension fields', () => {
         const res = normalizePayload({
-            body: { raw: 'CEF:0|Palo Alto|PAN-OS|10|Allow|Traffic|3|src=172.16.0.5 shost=WEB-SRV' }
+            body: { raw: 'CEF:0|Palo Alto|PAN-OS|10|Allow|Traffic|3|src=172.16.0.5 shost=WEB-SRV' },
         });
         expect(res.hostname).toBe('WEB-SRV');
         expect(res.ip_address).toBe('172.16.0.5');
@@ -80,8 +80,8 @@ describe('Log Normalization Business Logic', () => {
             body: {
                 host: { hostname: 'SRV-DC' },
                 event: { code: '1102' },
-                message: 'Audit log was cleared'
-            }
+                message: 'Audit log was cleared',
+            },
         });
         expect(res.event_type).toBe('Audit_Log_Cleared');
     });

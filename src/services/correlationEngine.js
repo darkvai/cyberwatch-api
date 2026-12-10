@@ -22,7 +22,7 @@ function evaluateInMemoryFallback(key, now, savedLog, rule) {
     return null;
 }
 
-exports.evaluate = async (savedLog, assetId , hostname) => {
+exports.evaluate = async (savedLog, assetId, hostname) => {
     const now = Date.now();
 
     // Find all rules that care about this specific event_type
@@ -42,15 +42,14 @@ exports.evaluate = async (savedLog, assetId , hostname) => {
                 savedLog,
                 assetId,
                 logIds: [savedLog._id],
-                hostname
+                hostname,
             });
             continue;
         }
 
         const redisKey = `cw:win:${rule.id}:${String(assetId)}`;
-        const member = savedLog._id != null
-            ? String(savedLog._id)
-            : `${now}:${Math.random().toString(36).slice(2, 10)}`;
+        const member =
+            savedLog._id != null ? String(savedLog._id) : `${now}:${Math.random().toString(36).slice(2, 10)}`;
 
         let triggeringLogIds = null;
 
@@ -82,7 +81,7 @@ exports.evaluate = async (savedLog, assetId , hostname) => {
                 savedLog,
                 assetId,
                 logIds: triggeringLogIds,
-                hostname
+                hostname,
             });
         }
     }

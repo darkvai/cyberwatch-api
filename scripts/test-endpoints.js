@@ -54,7 +54,7 @@ function parseArgs(argv) {
         timeoutMs: 10000,
         skipLoginFailure: false,
         verbose: false,
-        help: false
+        help: false,
     };
 
     for (let i = 0; i < argv.length; i += 1) {
@@ -121,7 +121,7 @@ const C = {
     red: useColor ? '\x1b[31m' : '',
     green: useColor ? '\x1b[32m' : '',
     yellow: useColor ? '\x1b[33m' : '',
-    cyan: useColor ? '\x1b[36m' : ''
+    cyan: useColor ? '\x1b[36m' : '',
 };
 
 // ── Cookie-Aware HTTP Client ─────────────────────────────────────────────────
@@ -195,7 +195,7 @@ class HttpClient {
                 headers,
                 body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
                 redirect: options.redirect || 'follow',
-                signal: controller.signal
+                signal: controller.signal,
             });
 
             const setCookies = this.applySetCookies(res.headers);
@@ -218,13 +218,15 @@ class HttpClient {
                 headers: res.headers,
                 setCookies,
                 data,
-                rawText
+                rawText,
             };
         } catch (err) {
             if (err.name === 'AbortError') {
-            throw new Error(`${method} ${reqPath} timed out after ${this.timeoutMs}ms`, { cause: err });            }
+                throw new Error(`${method} ${reqPath} timed out after ${this.timeoutMs}ms`, { cause: err });
+            }
             const causeCode = err.cause && err.cause.code ? ` (${err.cause.code})` : '';
-            throw new Error(`${method} ${reqPath} failed: ${err.message}${causeCode}`, { cause: err });        } finally {
+            throw new Error(`${method} ${reqPath} failed: ${err.message}${causeCode}`, { cause: err });
+        } finally {
             clearTimeout(timer);
         }
     }
@@ -318,10 +320,10 @@ class TestRunner {
         console.log(`\n${C.bold}==================== Summary ====================${C.reset}`);
         console.log(
             `Total: ${this.results.length} | ` +
-            `${C.green}Passed: ${passed}${C.reset} | ` +
-            `${failed ? C.red : C.green}Failed: ${failed}${C.reset} | ` +
-            `${skipped ? C.yellow : C.dim}Skipped: ${skipped}${C.reset} | ` +
-            `Duration: ${totalMs}ms`
+                `${C.green}Passed: ${passed}${C.reset} | ` +
+                `${failed ? C.red : C.green}Failed: ${failed}${C.reset} | ` +
+                `${skipped ? C.yellow : C.dim}Skipped: ${skipped}${C.reset} | ` +
+                `Duration: ${totalMs}ms`
         );
 
         if (failed > 0) {
@@ -366,7 +368,7 @@ async function main() {
     const users = {
         L3: `ep_l3_${runId}`,
         L2: `ep_l2_${runId}`,
-        L1: `ep_l1_${runId}`
+        L1: `ep_l1_${runId}`,
     };
 
     const state = {
@@ -383,12 +385,12 @@ async function main() {
             native: `EP-JSON-${runId}`,
             ps: `EP-PS-${runId}`,
             audit: `EP-AUDIT-${runId}`,
-            brute: `EP-BF-${runId}`
+            brute: `EP-BF-${runId}`,
         },
         incidentsToCleanup: [],
         psIncidentId: null,
         auditIncidentId: null,
-        firstAssetId: null
+        firstAssetId: null,
     };
 
     console.log(`${C.bold}CyberWatch Endpoint Test Suite${C.reset}`);
@@ -402,7 +404,7 @@ async function main() {
         console.error(`${C.red}${err.message}${C.reset}`);
         console.error(
             `${C.yellow}Hint: Start the API locally (npm start -> port 3000) or via Docker ` +
-            `(docker compose up -d -> --base-url http://localhost:5500).${C.reset}`
+                `(docker compose up -d -> --base-url http://localhost:5500).${C.reset}`
         );
         process.exit(1);
     }
@@ -443,7 +445,7 @@ async function main() {
 
     await runner.test(`POST ${API_PREFIX}/register rejects invalid input (400)`, async () => {
         const res = await unauth.request('POST', `${API_PREFIX}/register`, {
-            body: { name: 'A', username: 'x', password: '123', role: 'INVALID' }
+            body: { name: 'A', username: 'x', password: '123', role: 'INVALID' },
         });
         assertStatus(res, 400, 'POST /register invalid');
         assertJson(res, 'POST /register invalid');
@@ -458,8 +460,8 @@ async function main() {
                     name: `Test ${role} Analyst`,
                     username: users[role],
                     password,
-                    role
-                }
+                    role,
+                },
             });
             assertStatus(res, 201, `POST /register (${role})`);
             assertJson(res, `POST /register (${role})`);
@@ -475,48 +477,57 @@ async function main() {
                 name: 'Duplicate Analyst',
                 username: users.L1,
                 password,
-                role: 'L1'
-            }
+                role: 'L1',
+            },
         });
         assertStatus(res, 409, 'POST /register duplicate');
         return '409 Conflict enforced';
     });
 
-    state.l3LoggedIn = await runner.test(`POST ${API_PREFIX}/login authenticates L3 analyst and sets sid cookie (200)`, async () => {
-        const res = await l3.request('POST', `${API_PREFIX}/login`, {
-            body: { username: users.L3, password }
-        });
-        assertStatus(res, 200, 'POST /login (L3)');
-        assertJson(res, 'POST /login (L3)');
-        assert(res.data.analyst === users.L3, 'Expected analyst username in body');
-        assert(Boolean(l3.getCookie('sid')), 'Expected sid HTTP cookie to be set');
-        return 'sid cookie captured';
-    });
+    state.l3LoggedIn = await runner.test(
+        `POST ${API_PREFIX}/login authenticates L3 analyst and sets sid cookie (200)`,
+        async () => {
+            const res = await l3.request('POST', `${API_PREFIX}/login`, {
+                body: { username: users.L3, password },
+            });
+            assertStatus(res, 200, 'POST /login (L3)');
+            assertJson(res, 'POST /login (L3)');
+            assert(res.data.analyst === users.L3, 'Expected analyst username in body');
+            assert(Boolean(l3.getCookie('sid')), 'Expected sid HTTP cookie to be set');
+            return 'sid cookie captured';
+        }
+    );
 
-    state.l1LoggedIn = await runner.test(`POST ${API_PREFIX}/login authenticates L1 analyst and sets sid cookie (200)`, async () => {
-        const res = await l1.request('POST', `${API_PREFIX}/login`, {
-            body: { username: users.L1, password }
-        });
-        assertStatus(res, 200, 'POST /login (L1)');
-        assert(Boolean(l1.getCookie('sid')), 'Expected sid HTTP cookie to be set');
-        return 'sid cookie captured';
-    });
+    state.l1LoggedIn = await runner.test(
+        `POST ${API_PREFIX}/login authenticates L1 analyst and sets sid cookie (200)`,
+        async () => {
+            const res = await l1.request('POST', `${API_PREFIX}/login`, {
+                body: { username: users.L1, password },
+            });
+            assertStatus(res, 200, 'POST /login (L1)');
+            assert(Boolean(l1.getCookie('sid')), 'Expected sid HTTP cookie to be set');
+            return 'sid cookie captured';
+        }
+    );
 
-    state.l2LoggedIn = await runner.test(`POST ${API_PREFIX}/login authenticates L2 analyst and sets sid cookie (200)`, async () => {
-        const res = await l2.request('POST', `${API_PREFIX}/login`, {
-            body: { username: users.L2, password }
-        });
-        assertStatus(res, 200, 'POST /login (L2)');
-        assert(Boolean(l2.getCookie('sid')), 'Expected sid HTTP cookie to be set');
-        return 'sid cookie captured';
-    });
+    state.l2LoggedIn = await runner.test(
+        `POST ${API_PREFIX}/login authenticates L2 analyst and sets sid cookie (200)`,
+        async () => {
+            const res = await l2.request('POST', `${API_PREFIX}/login`, {
+                body: { username: users.L2, password },
+            });
+            assertStatus(res, 200, 'POST /login (L2)');
+            assert(Boolean(l2.getCookie('sid')), 'Expected sid HTTP cookie to be set');
+            return 'sid cookie captured';
+        }
+    );
 
     if (config.skipLoginFailure) {
         runner.skip(`POST ${API_PREFIX}/login rejects bad credentials (401)`, '--skip-login-failure enabled');
     } else {
         await runner.test(`POST ${API_PREFIX}/login rejects invalid credentials (401)`, async () => {
             const res = await unauth.request('POST', `${API_PREFIX}/login`, {
-                body: { username: users.L1, password: 'WrongPassword999!' }
+                body: { username: users.L1, password: 'WrongPassword999!' },
             });
             assertStatus(res, 401, 'POST /login invalid credentials');
             return '401 Unauthorized';
@@ -530,18 +541,21 @@ async function main() {
     });
 
     if (state.l3LoggedIn && state.l1LoggedIn) {
-        await runner.test(`GET ${API_PREFIX}/me returns current analyst identity for L3 & L1 (200)`, async () => {
-            const resL3 = await l3.request('GET', `${API_PREFIX}/me`);
-            assertStatus(resL3, 200, 'GET /me (L3)');
-            assertJson(resL3, 'GET /me (L3)');
-            assert(resL3.data.logged_in === true, 'Expected logged_in=true for L3');
-            assert(resL3.data.user?.role === 'L3', `Expected role=L3, got ${resL3.data.user?.role}`);
+        await runner.test(
+            `GET ${API_PREFIX}/me returns current analyst identity for L3 & L1 (200)`,
+            async () => {
+                const resL3 = await l3.request('GET', `${API_PREFIX}/me`);
+                assertStatus(resL3, 200, 'GET /me (L3)');
+                assertJson(resL3, 'GET /me (L3)');
+                assert(resL3.data.logged_in === true, 'Expected logged_in=true for L3');
+                assert(resL3.data.user?.role === 'L3', `Expected role=L3, got ${resL3.data.user?.role}`);
 
-            const resL1 = await l1.request('GET', `${API_PREFIX}/me`);
-            assertStatus(resL1, 200, 'GET /me (L1)');
-            assert(resL1.data.user?.role === 'L1', `Expected role=L1, got ${resL1.data.user?.role}`);
-            return `L3=${resL3.data.user.username}, L1=${resL1.data.user.username}`;
-        });
+                const resL1 = await l1.request('GET', `${API_PREFIX}/me`);
+                assertStatus(resL1, 200, 'GET /me (L1)');
+                assert(resL1.data.user?.role === 'L1', `Expected role=L1, got ${resL1.data.user?.role}`);
+                return `L3=${resL3.data.user.username}, L1=${resL1.data.user.username}`;
+            }
+        );
     } else {
         runner.skip(`GET ${API_PREFIX}/me returns current analyst identity (200)`, 'L3/L1 login failed');
     }
@@ -551,25 +565,28 @@ async function main() {
 
     await runner.test(`POST ${API_PREFIX}/admin/api-keys rejects unauthenticated request (401)`, async () => {
         const res = await unauth.request('POST', `${API_PREFIX}/admin/api-keys`, {
-            body: { consumer_name: state.consumerName }
+            body: { consumer_name: state.consumerName },
         });
         assertStatus(res, 401, 'POST /admin/api-keys unauthenticated');
         return '401 Unauthorized';
     });
 
     if (state.l1LoggedIn && state.l2LoggedIn) {
-        await runner.test(`POST ${API_PREFIX}/admin/api-keys enforces L3 RBAC against L1 & L2 (403)`, async () => {
-            const resL1 = await l1.request('POST', `${API_PREFIX}/admin/api-keys`, {
-                body: { consumer_name: 'Forbidden L1' }
-            });
-            assertStatus(resL1, 403, 'POST /admin/api-keys (L1)');
+        await runner.test(
+            `POST ${API_PREFIX}/admin/api-keys enforces L3 RBAC against L1 & L2 (403)`,
+            async () => {
+                const resL1 = await l1.request('POST', `${API_PREFIX}/admin/api-keys`, {
+                    body: { consumer_name: 'Forbidden L1' },
+                });
+                assertStatus(resL1, 403, 'POST /admin/api-keys (L1)');
 
-            const resL2 = await l2.request('POST', `${API_PREFIX}/admin/api-keys`, {
-                body: { consumer_name: 'Forbidden L2' }
-            });
-            assertStatus(resL2, 403, 'POST /admin/api-keys (L2)');
-            return '403 Forbidden for L1 and L2';
-        });
+                const resL2 = await l2.request('POST', `${API_PREFIX}/admin/api-keys`, {
+                    body: { consumer_name: 'Forbidden L2' },
+                });
+                assertStatus(resL2, 403, 'POST /admin/api-keys (L2)');
+                return '403 Forbidden for L1 and L2';
+            }
+        );
     } else {
         runner.skip(`POST ${API_PREFIX}/admin/api-keys enforces L3 RBAC (403)`, 'L1/L2 login failed');
     }
@@ -577,7 +594,7 @@ async function main() {
     if (state.l3LoggedIn) {
         await runner.test(`POST ${API_PREFIX}/admin/api-keys issues cw_live_ key to L3 (201)`, async () => {
             const res = await l3.request('POST', `${API_PREFIX}/admin/api-keys`, {
-                body: { consumer_name: state.consumerName }
+                body: { consumer_name: state.consumerName },
             });
             assertStatus(res, 201, 'POST /admin/api-keys (L3)');
             assertJson(res, 'POST /admin/api-keys (L3)');
@@ -614,16 +631,22 @@ async function main() {
     }
 
     if (state.l3LoggedIn) {
-        await runner.test(`GET ${API_PREFIX}/admin/api-keys lists key metadata without hashes (200)`, async () => {
-            const res = await l3.request('GET', `${API_PREFIX}/admin/api-keys`);
-            assertStatus(res, 200, 'GET /admin/api-keys (L3)');
-            assertJson(res, 'GET /admin/api-keys (L3)');
-            assert(Array.isArray(res.data), 'Expected array of API key metadata');
-            const found = res.data.find((k) => k.consumer_name === state.consumerName);
-            assert(Boolean(found), `Expected newly created consumer "${state.consumerName}" in list`);
-            assert(found.key_hash === undefined && found.key === undefined, 'Sensitive key material leaked');
-            return `${res.data.length} active key(s)`;
-        });
+        await runner.test(
+            `GET ${API_PREFIX}/admin/api-keys lists key metadata without hashes (200)`,
+            async () => {
+                const res = await l3.request('GET', `${API_PREFIX}/admin/api-keys`);
+                assertStatus(res, 200, 'GET /admin/api-keys (L3)');
+                assertJson(res, 'GET /admin/api-keys (L3)');
+                assert(Array.isArray(res.data), 'Expected array of API key metadata');
+                const found = res.data.find((k) => k.consumer_name === state.consumerName);
+                assert(Boolean(found), `Expected newly created consumer "${state.consumerName}" in list`);
+                assert(
+                    found.key_hash === undefined && found.key === undefined,
+                    'Sensitive key material leaked'
+                );
+                return `${res.data.length} active key(s)`;
+            }
+        );
     } else {
         runner.skip(`GET ${API_PREFIX}/admin/api-keys lists key metadata (200)`, 'L3 login failed');
     }
@@ -633,13 +656,13 @@ async function main() {
 
     await runner.test(`POST ${API_PREFIX}/logs rejects missing and invalid API keys (401)`, async () => {
         const missing = await unauth.request('POST', `${API_PREFIX}/logs`, {
-            body: { hostname: 'NO-KEY', ip_address: '10.0.0.1', event_type: 'Test', severity: 'Low' }
+            body: { hostname: 'NO-KEY', ip_address: '10.0.0.1', event_type: 'Test', severity: 'Low' },
         });
         assertStatus(missing, 401, 'POST /logs missing API key');
 
         const invalid = await unauth.request('POST', `${API_PREFIX}/logs`, {
             headers: { Authorization: 'Bearer cw_live_invalid_0000000000000000' },
-            body: { hostname: 'BAD-KEY', ip_address: '10.0.0.1', event_type: 'Test', severity: 'Low' }
+            body: { hostname: 'BAD-KEY', ip_address: '10.0.0.1', event_type: 'Test', severity: 'Low' },
         });
         assertStatus(invalid, 401, 'POST /logs invalid API key');
         return '401 enforced for missing & invalid Bearer keys';
@@ -651,84 +674,90 @@ async function main() {
         await runner.test(`POST ${API_PREFIX}/logs rejects malformed log payload (400)`, async () => {
             const res = await unauth.request('POST', `${API_PREFIX}/logs`, {
                 headers: apiAuthHeader,
-                body: { invalid: 'payload' }
+                body: { invalid: 'payload' },
             });
             assertStatus(res, 400, 'POST /logs malformed payload');
             return '400 Bad Request';
         });
 
-        await runner.test(`POST ${API_PREFIX}/logs ingests Winlogbeat, CEF, and Native JSON formats (201)`, async () => {
-            const winRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
-                headers: apiAuthHeader,
-                body: {
-                    host: { hostname: state.hosts.win, ip: ['10.10.1.10'] },
-                    event: { code: '4688', severity: 'low' },
-                    process: { command_line: 'notepad.exe readme.txt' },
-                    message: 'Benign Winlogbeat process creation'
-                }
-            });
-            assertStatus(winRes, 201, 'POST /logs (Winlogbeat)');
-            assert(Boolean(winRes.data?.logId), 'Expected logId for Winlogbeat payload');
-
-            const cefRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
-                headers: apiAuthHeader,
-                body: {
-                    raw: `CEF:0|Fortinet|FortiGate|7.0|Deny|Port scan|7|src=10.10.9.9 shost=${state.hosts.cef}`
-                }
-            });
-            assertStatus(cefRes, 201, 'POST /logs (CEF)');
-            assert(Boolean(cefRes.data?.logId), 'Expected logId for CEF payload');
-
-            const nativeRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
-                headers: apiAuthHeader,
-                body: {
-                    hostname: state.hosts.native,
-                    ip_address: '192.168.50.10',
-                    event_type: 'Login_Info',
-                    message: 'Native CyberWatch JSON test log',
-                    severity: 'Low'
-                }
-            });
-            assertStatus(nativeRes, 201, 'POST /logs (Native JSON)');
-            assert(Boolean(nativeRes.data?.logId), 'Expected logId for Native JSON payload');
-            return `3 formats ingested`;
-        });
-
-        await runner.test(`POST ${API_PREFIX}/logs triggers MITRE T1059.001, T1070.001, and 5x T1110 rules (201)`, async () => {
-            const psRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
-                headers: apiAuthHeader,
-                body: {
-                    host: { hostname: state.hosts.ps, ip: ['10.10.1.25'] },
-                    event: { code: '4688', severity: 'high' },
-                    process: { command_line: 'powershell.exe -nop -w hidden -enc SQBFAFgA' },
-                    message: 'Suspicious PowerShell execution'
-                }
-            });
-            assertStatus(psRes, 201, 'POST /logs (T1059.001)');
-
-            const auditRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
-                headers: apiAuthHeader,
-                body: {
-                    host: { hostname: state.hosts.audit, ip: ['10.10.1.26'] },
-                    event: { code: '1102', severity: 'critical' },
-                    message: 'Windows audit log cleared'
-                }
-            });
-            assertStatus(auditRes, 201, 'POST /logs (T1070.001)');
-
-            for (let i = 1; i <= 5; i += 1) {
-                const bfRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
+        await runner.test(
+            `POST ${API_PREFIX}/logs ingests Winlogbeat, CEF, and Native JSON formats (201)`,
+            async () => {
+                const winRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
                     headers: apiAuthHeader,
                     body: {
-                        host: { hostname: state.hosts.brute, ip: ['10.10.0.50'] },
-                        event: { code: '4625', severity: 'high' },
-                        message: `Failed logon attempt #${i}`
-                    }
+                        host: { hostname: state.hosts.win, ip: ['10.10.1.10'] },
+                        event: { code: '4688', severity: 'low' },
+                        process: { command_line: 'notepad.exe readme.txt' },
+                        message: 'Benign Winlogbeat process creation',
+                    },
                 });
-                assertStatus(bfRes, 201, `POST /logs (T1110 #${i})`);
+                assertStatus(winRes, 201, 'POST /logs (Winlogbeat)');
+                assert(Boolean(winRes.data?.logId), 'Expected logId for Winlogbeat payload');
+
+                const cefRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
+                    headers: apiAuthHeader,
+                    body: {
+                        raw: `CEF:0|Fortinet|FortiGate|7.0|Deny|Port scan|7|src=10.10.9.9 shost=${state.hosts.cef}`,
+                    },
+                });
+                assertStatus(cefRes, 201, 'POST /logs (CEF)');
+                assert(Boolean(cefRes.data?.logId), 'Expected logId for CEF payload');
+
+                const nativeRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
+                    headers: apiAuthHeader,
+                    body: {
+                        hostname: state.hosts.native,
+                        ip_address: '192.168.50.10',
+                        event_type: 'Login_Info',
+                        message: 'Native CyberWatch JSON test log',
+                        severity: 'Low',
+                    },
+                });
+                assertStatus(nativeRes, 201, 'POST /logs (Native JSON)');
+                assert(Boolean(nativeRes.data?.logId), 'Expected logId for Native JSON payload');
+                return `3 formats ingested`;
             }
-            return '7 correlation logs ingested';
-        });
+        );
+
+        await runner.test(
+            `POST ${API_PREFIX}/logs triggers MITRE T1059.001, T1070.001, and 5x T1110 rules (201)`,
+            async () => {
+                const psRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
+                    headers: apiAuthHeader,
+                    body: {
+                        host: { hostname: state.hosts.ps, ip: ['10.10.1.25'] },
+                        event: { code: '4688', severity: 'high' },
+                        process: { command_line: 'powershell.exe -nop -w hidden -enc SQBFAFgA' },
+                        message: 'Suspicious PowerShell execution',
+                    },
+                });
+                assertStatus(psRes, 201, 'POST /logs (T1059.001)');
+
+                const auditRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
+                    headers: apiAuthHeader,
+                    body: {
+                        host: { hostname: state.hosts.audit, ip: ['10.10.1.26'] },
+                        event: { code: '1102', severity: 'critical' },
+                        message: 'Windows audit log cleared',
+                    },
+                });
+                assertStatus(auditRes, 201, 'POST /logs (T1070.001)');
+
+                for (let i = 1; i <= 5; i += 1) {
+                    const bfRes = await unauth.request('POST', `${API_PREFIX}/logs`, {
+                        headers: apiAuthHeader,
+                        body: {
+                            host: { hostname: state.hosts.brute, ip: ['10.10.0.50'] },
+                            event: { code: '4625', severity: 'high' },
+                            message: `Failed logon attempt #${i}`,
+                        },
+                    });
+                    assertStatus(bfRes, 201, `POST /logs (T1110 #${i})`);
+                }
+                return '7 correlation logs ingested';
+            }
+        );
     } else {
         runner.skip(`POST ${API_PREFIX}/logs ingests logs & triggers correlation`, 'No API key available');
     }
@@ -764,20 +793,26 @@ async function main() {
     });
 
     if (state.l1LoggedIn) {
-        await runner.test(`GET ${API_PREFIX}/assets returns auto-discovered assets for L1+ (200)`, async () => {
-            const res = await l1.request('GET', `${API_PREFIX}/assets`);
-            assertStatus(res, 200, 'GET /assets (L1)');
-            assertJson(res, 'GET /assets (L1)');
-            assert(Array.isArray(res.data), 'Expected assets array');
-            if (state.apiKey) {
-                const winAsset = res.data.find((a) => a.hostname === state.hosts.win.toLowerCase());
-                assert(Boolean(winAsset), `Expected auto-discovered asset "${state.hosts.win.toLowerCase()}"`);
-                state.firstAssetId = winAsset._id;
-            } else if (res.data[0]) {
-                state.firstAssetId = res.data[0]._id;
+        await runner.test(
+            `GET ${API_PREFIX}/assets returns auto-discovered assets for L1+ (200)`,
+            async () => {
+                const res = await l1.request('GET', `${API_PREFIX}/assets`);
+                assertStatus(res, 200, 'GET /assets (L1)');
+                assertJson(res, 'GET /assets (L1)');
+                assert(Array.isArray(res.data), 'Expected assets array');
+                if (state.apiKey) {
+                    const winAsset = res.data.find((a) => a.hostname === state.hosts.win.toLowerCase());
+                    assert(
+                        Boolean(winAsset),
+                        `Expected auto-discovered asset "${state.hosts.win.toLowerCase()}"`
+                    );
+                    state.firstAssetId = winAsset._id;
+                } else if (res.data[0]) {
+                    state.firstAssetId = res.data[0]._id;
+                }
+                return `${res.data.length} asset(s) returned`;
             }
-            return `${res.data.length} asset(s) returned`;
-        });
+        );
     } else {
         runner.skip(`GET ${API_PREFIX}/assets returns auto-discovered assets (200)`, 'L1 login failed');
     }
@@ -792,45 +827,50 @@ async function main() {
     });
 
     if (state.l1LoggedIn) {
-        await runner.test(`GET ${API_PREFIX}/incidents lists correlated incidents for L1+ (200)`, async () => {
-            const res = await l1.request('GET', `${API_PREFIX}/incidents`);
-            assertStatus(res, 200, 'GET /incidents (L1)');
-            assertJson(res, 'GET /incidents (L1)');
-            assert(Array.isArray(res.data), 'Expected incidents array');
+        await runner.test(
+            `GET ${API_PREFIX}/incidents lists correlated incidents for L1+ (200)`,
+            async () => {
+                const res = await l1.request('GET', `${API_PREFIX}/incidents`);
+                assertStatus(res, 200, 'GET /incidents (L1)');
+                assertJson(res, 'GET /incidents (L1)');
+                assert(Array.isArray(res.data), 'Expected incidents array');
 
-            if (state.apiKey) {
-                const findByHost = (hostname, ruleId) =>
-                    res.data.find(
-                        (inc) =>
-                            inc.rule_id === ruleId &&
-                            (inc.asset_id?.hostname === hostname.toLowerCase() ||
-                                String(inc.title || '').toLowerCase().includes(hostname.toLowerCase()))
-                    );
+                if (state.apiKey) {
+                    const findByHost = (hostname, ruleId) =>
+                        res.data.find(
+                            (inc) =>
+                                inc.rule_id === ruleId &&
+                                (inc.asset_id?.hostname === hostname.toLowerCase() ||
+                                    String(inc.title || '')
+                                        .toLowerCase()
+                                        .includes(hostname.toLowerCase()))
+                        );
 
-                const psInc = findByHost(state.hosts.ps, 'RULE_T1059_001_POWERSHELL');
-                const auditInc = findByHost(state.hosts.audit, 'RULE_T1070_001_LOG_CLEAR');
-                const bfInc = findByHost(state.hosts.brute, 'RULE_T1110_BRUTE_FORCE');
+                    const psInc = findByHost(state.hosts.ps, 'RULE_T1059_001_POWERSHELL');
+                    const auditInc = findByHost(state.hosts.audit, 'RULE_T1070_001_LOG_CLEAR');
+                    const bfInc = findByHost(state.hosts.brute, 'RULE_T1110_BRUTE_FORCE');
 
-                assert(Boolean(psInc), 'Expected correlated RULE_T1059_001_POWERSHELL incident');
-                assert(Boolean(auditInc), 'Expected correlated RULE_T1070_001_LOG_CLEAR incident');
-                assert(Boolean(bfInc), 'Expected correlated RULE_T1110_BRUTE_FORCE incident');
+                    assert(Boolean(psInc), 'Expected correlated RULE_T1059_001_POWERSHELL incident');
+                    assert(Boolean(auditInc), 'Expected correlated RULE_T1070_001_LOG_CLEAR incident');
+                    assert(Boolean(bfInc), 'Expected correlated RULE_T1110_BRUTE_FORCE incident');
 
-                state.psIncidentId = psInc._id;
-                state.auditIncidentId = auditInc._id;
-                state.incidentsToCleanup.push(psInc._id, auditInc._id, bfInc._id);
-            } else if (res.data[0]) {
-                state.psIncidentId = res.data[0]._id;
-                state.auditIncidentId = res.data[1]?._id || res.data[0]._id;
+                    state.psIncidentId = psInc._id;
+                    state.auditIncidentId = auditInc._id;
+                    state.incidentsToCleanup.push(psInc._id, auditInc._id, bfInc._id);
+                } else if (res.data[0]) {
+                    state.psIncidentId = res.data[0]._id;
+                    state.auditIncidentId = res.data[1]?._id || res.data[0]._id;
+                }
+                return `${res.data.length} incident(s) returned`;
             }
-            return `${res.data.length} incident(s) returned`;
-        });
+        );
     } else {
         runner.skip(`GET ${API_PREFIX}/incidents lists incidents (200)`, 'L1 login failed');
     }
 
     await runner.test(`POST ${API_PREFIX}/incidents rejects unauthenticated request (401)`, async () => {
         const res = await unauth.request('POST', `${API_PREFIX}/incidents`, {
-            body: { title: 'Unauth Incident', description: 'Should fail', severity: 'Low' }
+            body: { title: 'Unauth Incident', description: 'Should fail', severity: 'Low' },
         });
         assertStatus(res, 401, 'POST /incidents unauthenticated');
         return '401 Unauthorized';
@@ -841,7 +881,7 @@ async function main() {
             const payload = {
                 title: `Manual Endpoint Test ${runId}`,
                 description: 'Created by scripts/test-endpoints.js',
-                severity: 'Medium'
+                severity: 'Medium',
             };
             if (state.firstAssetId) {
                 payload.asset_id = state.firstAssetId;
@@ -886,136 +926,192 @@ async function main() {
     await runner.test(`PATCH ${API_PREFIX}/incidents/:id rejects unauthenticated request (401)`, async () => {
         const targetId = state.psIncidentId || '000000000000000000000000';
         const res = await unauth.request('PATCH', `${API_PREFIX}/incidents/${targetId}`, {
-            body: { status: 'In Progress' }
+            body: { status: 'In Progress' },
         });
         assertStatus(res, 401, 'PATCH /incidents/:id unauthenticated');
         return '401 Unauthorized';
     });
 
     if (state.l1LoggedIn && state.l2LoggedIn && state.l3LoggedIn && state.psIncidentId) {
-        await runner.test(`PATCH ${API_PREFIX}/incidents/:id enforces L2+ RBAC and input validation (403/400)`, async () => {
-            const forbidden = await l1.request('PATCH', `${API_PREFIX}/incidents/${state.psIncidentId}`, {
-                body: { status: 'In Progress' }
-            });
-            assertStatus(forbidden, 403, 'PATCH /incidents/:id (L1)');
+        await runner.test(
+            `PATCH ${API_PREFIX}/incidents/:id enforces L2+ RBAC and input validation (403/400)`,
+            async () => {
+                const forbidden = await l1.request('PATCH', `${API_PREFIX}/incidents/${state.psIncidentId}`, {
+                    body: { status: 'In Progress' },
+                });
+                assertStatus(forbidden, 403, 'PATCH /incidents/:id (L1)');
 
-            const badId = await l3.request('PATCH', `${API_PREFIX}/incidents/not-a-valid-id`, {
-                body: { status: 'In Progress' }
-            });
-            assertStatus(badId, 400, 'PATCH /incidents/:id invalid id');
+                const badId = await l3.request('PATCH', `${API_PREFIX}/incidents/not-a-valid-id`, {
+                    body: { status: 'In Progress' },
+                });
+                assertStatus(badId, 400, 'PATCH /incidents/:id invalid id');
 
-            const emptyBody = await l3.request('PATCH', `${API_PREFIX}/incidents/${state.psIncidentId}`, {
-                body: {}
-            });
-            assertStatus(emptyBody, 400, 'PATCH /incidents/:id empty body');
-            return '403 RBAC + 400 validation verified';
-        });
+                const emptyBody = await l3.request('PATCH', `${API_PREFIX}/incidents/${state.psIncidentId}`, {
+                    body: {},
+                });
+                assertStatus(emptyBody, 400, 'PATCH /incidents/:id empty body');
+                return '403 RBAC + 400 validation verified';
+            }
+        );
 
-        await runner.test(`PATCH ${API_PREFIX}/incidents/:id transitions Open -> In Progress (L2) -> Resolved (L3) (200)`, async () => {
-            const toInProgress = await l2.request('PATCH', `${API_PREFIX}/incidents/${state.psIncidentId}`, {
-                body: { status: 'In Progress' }
-            });
-            assertStatus(toInProgress, 200, 'PATCH /incidents/:id (L2 -> In Progress)');
-            assert(toInProgress.data?.status === 'In Progress', 'Expected status="In Progress"');
+        await runner.test(
+            `PATCH ${API_PREFIX}/incidents/:id transitions Open -> In Progress (L2) -> Resolved (L3) (200)`,
+            async () => {
+                const toInProgress = await l2.request(
+                    'PATCH',
+                    `${API_PREFIX}/incidents/${state.psIncidentId}`,
+                    {
+                        body: { status: 'In Progress' },
+                    }
+                );
+                assertStatus(toInProgress, 200, 'PATCH /incidents/:id (L2 -> In Progress)');
+                assert(toInProgress.data?.status === 'In Progress', 'Expected status="In Progress"');
 
-            const toResolved = await l3.request('PATCH', `${API_PREFIX}/incidents/${state.psIncidentId}`, {
-                body: { status: 'Resolved' }
-            });
-            assertStatus(toResolved, 200, 'PATCH /incidents/:id (L3 -> Resolved)');
-            assert(toResolved.data?.status === 'Resolved', 'Expected status="Resolved"');
-            return 'Open -> In Progress -> Resolved';
-        });
+                const toResolved = await l3.request(
+                    'PATCH',
+                    `${API_PREFIX}/incidents/${state.psIncidentId}`,
+                    {
+                        body: { status: 'Resolved' },
+                    }
+                );
+                assertStatus(toResolved, 200, 'PATCH /incidents/:id (L3 -> Resolved)');
+                assert(toResolved.data?.status === 'Resolved', 'Expected status="Resolved"');
+                return 'Open -> In Progress -> Resolved';
+            }
+        );
 
-        await runner.test(`PATCH ${API_PREFIX}/incidents/:id rejects invalid FSM transition Resolved -> In Progress (400)`, async () => {
-            const res = await l3.request('PATCH', `${API_PREFIX}/incidents/${state.psIncidentId}`, {
-                body: { status: 'In Progress' }
-            });
-            assertStatus(res, 400, 'PATCH /incidents/:id invalid FSM transition');
-            return '400 Bad Request';
-        });
+        await runner.test(
+            `PATCH ${API_PREFIX}/incidents/:id rejects invalid FSM transition Resolved -> In Progress (400)`,
+            async () => {
+                const res = await l3.request('PATCH', `${API_PREFIX}/incidents/${state.psIncidentId}`, {
+                    body: { status: 'In Progress' },
+                });
+                assertStatus(res, 400, 'PATCH /incidents/:id invalid FSM transition');
+                return '400 Bad Request';
+            }
+        );
     } else {
-        runner.skip(`PATCH ${API_PREFIX}/incidents/:id lifecycle & RBAC`, 'Missing incident ID or role login');
+        runner.skip(
+            `PATCH ${API_PREFIX}/incidents/:id lifecycle & RBAC`,
+            'Missing incident ID or role login'
+        );
     }
 
-    await runner.test(`PUT ${API_PREFIX}/incidents/:id/escalate rejects unauthenticated request (401)`, async () => {
-        const targetId = state.auditIncidentId || '000000000000000000000000';
-        const res = await unauth.request('PUT', `${API_PREFIX}/incidents/${targetId}/escalate`, {
-            body: { escalation_reason: 'Unauthenticated check' }
-        });
-        assertStatus(res, 401, 'PUT /incidents/:id/escalate unauthenticated');
-        return '401 Unauthorized';
-    });
+    await runner.test(
+        `PUT ${API_PREFIX}/incidents/:id/escalate rejects unauthenticated request (401)`,
+        async () => {
+            const targetId = state.auditIncidentId || '000000000000000000000000';
+            const res = await unauth.request('PUT', `${API_PREFIX}/incidents/${targetId}/escalate`, {
+                body: { escalation_reason: 'Unauthenticated check' },
+            });
+            assertStatus(res, 401, 'PUT /incidents/:id/escalate unauthenticated');
+            return '401 Unauthorized';
+        }
+    );
 
     if (state.l1LoggedIn && state.l2LoggedIn && state.auditIncidentId) {
-        await runner.test(`PUT ${API_PREFIX}/incidents/:id/escalate enforces L2+ RBAC and validation (403/400)`, async () => {
-            const forbidden = await l1.request('PUT', `${API_PREFIX}/incidents/${state.auditIncidentId}/escalate`, {
-                body: { escalation_reason: 'L1 forbidden check' }
-            });
-            assertStatus(forbidden, 403, 'PUT /incidents/:id/escalate (L1)');
+        await runner.test(
+            `PUT ${API_PREFIX}/incidents/:id/escalate enforces L2+ RBAC and validation (403/400)`,
+            async () => {
+                const forbidden = await l1.request(
+                    'PUT',
+                    `${API_PREFIX}/incidents/${state.auditIncidentId}/escalate`,
+                    {
+                        body: { escalation_reason: 'L1 forbidden check' },
+                    }
+                );
+                assertStatus(forbidden, 403, 'PUT /incidents/:id/escalate (L1)');
 
-            const badId = await l2.request('PUT', `${API_PREFIX}/incidents/invalid-id/escalate`, {
-                body: { escalation_reason: 'Bad id check' }
-            });
-            assertStatus(badId, 400, 'PUT /incidents/:id/escalate invalid id');
+                const badId = await l2.request('PUT', `${API_PREFIX}/incidents/invalid-id/escalate`, {
+                    body: { escalation_reason: 'Bad id check' },
+                });
+                assertStatus(badId, 400, 'PUT /incidents/:id/escalate invalid id');
 
-            const blankReason = await l2.request('PUT', `${API_PREFIX}/incidents/${state.auditIncidentId}/escalate`, {
-                body: { escalation_reason: '   ' }
-            });
-            assertStatus(blankReason, 400, 'PUT /incidents/:id/escalate blank reason');
-            return '403 RBAC + 400 validation verified';
-        });
+                const blankReason = await l2.request(
+                    'PUT',
+                    `${API_PREFIX}/incidents/${state.auditIncidentId}/escalate`,
+                    {
+                        body: { escalation_reason: '   ' },
+                    }
+                );
+                assertStatus(blankReason, 400, 'PUT /incidents/:id/escalate blank reason');
+                return '403 RBAC + 400 validation verified';
+            }
+        );
 
-        await runner.test(`PUT ${API_PREFIX}/incidents/:id/escalate escalates incident for L2+ (200)`, async () => {
-            const res = await l2.request('PUT', `${API_PREFIX}/incidents/${state.auditIncidentId}/escalate`, {
-                body: { escalation_reason: 'Automated endpoint test escalation' }
-            });
-            assertStatus(res, 200, 'PUT /incidents/:id/escalate (L2)');
-            assertJson(res, 'PUT /incidents/:id/escalate (L2)');
-            assert(res.data.incident?.status === 'Escalated', 'Expected status="Escalated"');
-            return 'Escalated';
-        });
+        await runner.test(
+            `PUT ${API_PREFIX}/incidents/:id/escalate escalates incident for L2+ (200)`,
+            async () => {
+                const res = await l2.request(
+                    'PUT',
+                    `${API_PREFIX}/incidents/${state.auditIncidentId}/escalate`,
+                    {
+                        body: { escalation_reason: 'Automated endpoint test escalation' },
+                    }
+                );
+                assertStatus(res, 200, 'PUT /incidents/:id/escalate (L2)');
+                assertJson(res, 'PUT /incidents/:id/escalate (L2)');
+                assert(res.data.incident?.status === 'Escalated', 'Expected status="Escalated"');
+                return 'Escalated';
+            }
+        );
     } else {
         runner.skip(`PUT ${API_PREFIX}/incidents/:id/escalate`, 'Missing incident ID or L1/L2 login');
     }
 
-    await runner.test(`DELETE ${API_PREFIX}/incidents/:id rejects unauthenticated request (401)`, async () => {
-        const targetId = state.psIncidentId || '000000000000000000000000';
-        const res = await unauth.request('DELETE', `${API_PREFIX}/incidents/${targetId}`);
-        assertStatus(res, 401, 'DELETE /incidents/:id unauthenticated');
-        return '401 Unauthorized';
-    });
+    await runner.test(
+        `DELETE ${API_PREFIX}/incidents/:id rejects unauthenticated request (401)`,
+        async () => {
+            const targetId = state.psIncidentId || '000000000000000000000000';
+            const res = await unauth.request('DELETE', `${API_PREFIX}/incidents/${targetId}`);
+            assertStatus(res, 401, 'DELETE /incidents/:id unauthenticated');
+            return '401 Unauthorized';
+        }
+    );
 
     if (state.l1LoggedIn && state.l2LoggedIn && state.l3LoggedIn) {
         const targetId = state.psIncidentId || '000000000000000000000000';
 
-        await runner.test(`DELETE ${API_PREFIX}/incidents/:id enforces L3 RBAC, validation, and 404 (403/400/404)`, async () => {
-            const resL1 = await l1.request('DELETE', `${API_PREFIX}/incidents/${targetId}`);
-            assertStatus(resL1, 403, 'DELETE /incidents/:id (L1)');
+        await runner.test(
+            `DELETE ${API_PREFIX}/incidents/:id enforces L3 RBAC, validation, and 404 (403/400/404)`,
+            async () => {
+                const resL1 = await l1.request('DELETE', `${API_PREFIX}/incidents/${targetId}`);
+                assertStatus(resL1, 403, 'DELETE /incidents/:id (L1)');
 
-            const resL2 = await l2.request('DELETE', `${API_PREFIX}/incidents/${targetId}`);
-            assertStatus(resL2, 403, 'DELETE /incidents/:id (L2)');
+                const resL2 = await l2.request('DELETE', `${API_PREFIX}/incidents/${targetId}`);
+                assertStatus(resL2, 403, 'DELETE /incidents/:id (L2)');
 
-            const badId = await l3.request('DELETE', `${API_PREFIX}/incidents/not-a-valid-id`);
-            assertStatus(badId, 400, 'DELETE /incidents/:id invalid id');
+                const badId = await l3.request('DELETE', `${API_PREFIX}/incidents/not-a-valid-id`);
+                assertStatus(badId, 400, 'DELETE /incidents/:id invalid id');
 
-            const notFound = await l3.request('DELETE', `${API_PREFIX}/incidents/000000000000000000000000`);
-            assertStatus(notFound, 404, 'DELETE /incidents/:id non-existent id');
-            return '403, 400, 404 verified';
-        });
+                const notFound = await l3.request(
+                    'DELETE',
+                    `${API_PREFIX}/incidents/000000000000000000000000`
+                );
+                assertStatus(notFound, 404, 'DELETE /incidents/:id non-existent id');
+                return '403, 400, 404 verified';
+            }
+        );
 
         if (state.incidentsToCleanup.length > 0) {
-            await runner.test(`DELETE ${API_PREFIX}/incidents/:id deletes created incidents as L3 (200)`, async () => {
-                const uniqueIds = [...new Set(state.incidentsToCleanup)];
-                for (const id of uniqueIds) {
-                    const res = await l3.request('DELETE', `${API_PREFIX}/incidents/${id}`);
-                    assertStatus(res, 200, `DELETE /incidents/${id} (L3)`);
-                    assertJson(res, `DELETE /incidents/${id}`);
-                    assert(res.data.deletedId === id, `Expected deletedId=${id}`);
+            await runner.test(
+                `DELETE ${API_PREFIX}/incidents/:id deletes created incidents as L3 (200)`,
+                async () => {
+                    const uniqueIds = [...new Set(state.incidentsToCleanup)];
+                    for (const id of uniqueIds) {
+                        const res = await l3.request('DELETE', `${API_PREFIX}/incidents/${id}`);
+                        assertStatus(res, 200, `DELETE /incidents/${id} (L3)`);
+                        assertJson(res, `DELETE /incidents/${id}`);
+                        assert(res.data.deletedId === id, `Expected deletedId=${id}`);
+                    }
+                    return `${uniqueIds.length} incident(s) deleted`;
                 }
-                return `${uniqueIds.length} incident(s) deleted`;
-            });
+            );
         } else {
-            runner.skip(`DELETE ${API_PREFIX}/incidents/:id deletes incident (200)`, 'No test incidents created');
+            runner.skip(
+                `DELETE ${API_PREFIX}/incidents/:id deletes incident (200)`,
+                'No test incidents created'
+            );
         }
     } else {
         runner.skip(`DELETE ${API_PREFIX}/incidents/:id RBAC & delete`, 'Role logins failed');
@@ -1024,11 +1120,17 @@ async function main() {
     // ── 6. Admin API Key Revocation ───────────────────────────────────────────
     runner.section('6. Admin API Key Revocation');
 
-    await runner.test(`DELETE ${API_PREFIX}/admin/api-keys rejects unauthenticated request (401)`, async () => {
-        const res = await unauth.request('DELETE', `${API_PREFIX}/admin/api-keys/000000000000000000000000`);
-        assertStatus(res, 401, 'DELETE /admin/api-keys unauthenticated');
-        return '401 Unauthorized';
-    });
+    await runner.test(
+        `DELETE ${API_PREFIX}/admin/api-keys rejects unauthenticated request (401)`,
+        async () => {
+            const res = await unauth.request(
+                'DELETE',
+                `${API_PREFIX}/admin/api-keys/000000000000000000000000`
+            );
+            assertStatus(res, 401, 'DELETE /admin/api-keys unauthenticated');
+            return '401 Unauthorized';
+        }
+    );
 
     if (state.l1LoggedIn) {
         await runner.test(`DELETE ${API_PREFIX}/admin/api-keys enforces L3 RBAC (403)`, async () => {
@@ -1039,36 +1141,45 @@ async function main() {
     }
 
     if (state.l3LoggedIn) {
-        await runner.test(`DELETE ${API_PREFIX}/admin/api-keys/:id revokes key or returns JSON 404`, async () => {
-            const revokeId = state.mintedKeyId || '000000000000000000000000';
-            const expectedStatus = state.mintedKeyId ? 200 : 404;
+        await runner.test(
+            `DELETE ${API_PREFIX}/admin/api-keys/:id revokes key or returns JSON 404`,
+            async () => {
+                const revokeId = state.mintedKeyId || '000000000000000000000000';
+                const expectedStatus = state.mintedKeyId ? 200 : 404;
 
-            const withIdRes = await l3.request('DELETE', `${API_PREFIX}/admin/api-keys/${revokeId}`);
-            assertJson(withIdRes, `DELETE /admin/api-keys/${revokeId}`);
-            assertStatus(withIdRes, expectedStatus, `DELETE /admin/api-keys/${revokeId}`);
+                const withIdRes = await l3.request('DELETE', `${API_PREFIX}/admin/api-keys/${revokeId}`);
+                assertJson(withIdRes, `DELETE /admin/api-keys/${revokeId}`);
+                assertStatus(withIdRes, expectedStatus, `DELETE /admin/api-keys/${revokeId}`);
 
-            if (state.mintedKeyId && state.mintedRawKey) {
-                const blocked = await unauth.request('POST', `${API_PREFIX}/logs`, {
-                    headers: { Authorization: `Bearer ${state.mintedRawKey}` },
-                    body: {
-                        hostname: 'REVOKED-KEY-TEST',
-                        ip_address: '10.0.0.99',
-                        event_type: 'Test',
-                        severity: 'Low'
-                    }
-                });
-                assertStatus(blocked, 401, 'POST /logs with revoked API key');
+                if (state.mintedKeyId && state.mintedRawKey) {
+                    const blocked = await unauth.request('POST', `${API_PREFIX}/logs`, {
+                        headers: { Authorization: `Bearer ${state.mintedRawKey}` },
+                        body: {
+                            hostname: 'REVOKED-KEY-TEST',
+                            ip_address: '10.0.0.99',
+                            event_type: 'Test',
+                            severity: 'Low',
+                        },
+                    });
+                    assertStatus(blocked, 401, 'POST /logs with revoked API key');
+                }
+
+                return state.mintedKeyId ? 'Key revoked and verified 401' : 'JSON 404 for unknown ID';
             }
+        );
 
-            return state.mintedKeyId ? 'Key revoked and verified 401' : 'JSON 404 for unknown ID';
-        });
-
-        await runner.test(`DELETE ${API_PREFIX}/admin/api-keys (mounted path) returns JSON response for L3`, async () => {
-            const res = await l3.request('DELETE', `${API_PREFIX}/admin/api-keys/000000000000000000000000`);
-            assertJson(res, 'DELETE /admin/api-keys (L3)');
-            assertStatus(res, [200, 400, 404], 'DELETE /admin/api-keys (L3)');
-            return `HTTP ${res.status}`;
-        });
+        await runner.test(
+            `DELETE ${API_PREFIX}/admin/api-keys (mounted path) returns JSON response for L3`,
+            async () => {
+                const res = await l3.request(
+                    'DELETE',
+                    `${API_PREFIX}/admin/api-keys/000000000000000000000000`
+                );
+                assertJson(res, 'DELETE /admin/api-keys (L3)');
+                assertStatus(res, [200, 400, 404], 'DELETE /admin/api-keys (L3)');
+                return `HTTP ${res.status}`;
+            }
+        );
     } else {
         runner.skip(`DELETE ${API_PREFIX}/admin/api-keys (L3)`, 'L3 login failed');
     }
@@ -1079,28 +1190,34 @@ async function main() {
     if (state.l1LoggedIn) {
         const previousL1Cookie = l1.cookieHeader();
 
-        await runner.test(`POST ${API_PREFIX}/logout clears sid cookie and invalidates Redis session (200 -> 401)`, async () => {
-            const res = await l1.request('POST', `${API_PREFIX}/logout`);
-            assertStatus(res, 200, 'POST /logout (L1)');
-            assertJson(res, 'POST /logout (L1)');
-            assert(
-                res.setCookies.some((c) => /^sid=;/i.test(c) || /max-age=0/i.test(c)),
-                'Expected Set-Cookie clearing sid'
-            );
+        await runner.test(
+            `POST ${API_PREFIX}/logout clears sid cookie and invalidates Redis session (200 -> 401)`,
+            async () => {
+                const res = await l1.request('POST', `${API_PREFIX}/logout`);
+                assertStatus(res, 200, 'POST /logout (L1)');
+                assertJson(res, 'POST /logout (L1)');
+                assert(
+                    res.setCookies.some((c) => /^sid=;/i.test(c) || /max-age=0/i.test(c)),
+                    'Expected Set-Cookie clearing sid'
+                );
 
-            // Explicitly replay the old sid cookie to verify server-side Redis deletion
-            const replay = await unauth.request('GET', `${API_PREFIX}/me`, {
-                headers: { Cookie: previousL1Cookie }
-            });
-            assertStatus(replay, 401, 'GET /me with invalidated sid cookie');
-            return 'Cookie cleared & Redis session evicted';
-        });
+                // Explicitly replay the old sid cookie to verify server-side Redis deletion
+                const replay = await unauth.request('GET', `${API_PREFIX}/me`, {
+                    headers: { Cookie: previousL1Cookie },
+                });
+                assertStatus(replay, 401, 'GET /me with invalidated sid cookie');
+                return 'Cookie cleared & Redis session evicted';
+            }
+        );
     } else {
-        await runner.test(`POST ${API_PREFIX}/logout handles unauthenticated call cleanly (200)`, async () => {
-            const res = await unauth.request('POST', `${API_PREFIX}/logout`);
-            assertStatus(res, 200, 'POST /logout unauthenticated');
-            return '200 OK';
-        });
+        await runner.test(
+            `POST ${API_PREFIX}/logout handles unauthenticated call cleanly (200)`,
+            async () => {
+                const res = await unauth.request('POST', `${API_PREFIX}/logout`);
+                assertStatus(res, 200, 'POST /logout unauthenticated');
+                return '200 OK';
+            }
+        );
     }
 
     if (state.l2LoggedIn || state.l3LoggedIn) {

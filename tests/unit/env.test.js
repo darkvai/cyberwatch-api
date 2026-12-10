@@ -1,11 +1,15 @@
 const loadEnv = (vars) => {
     const saved = process.env;
     process.env = { ...vars };
-    const exit = jest.spyOn(process, 'exit').mockImplementation(() => { throw new Error('exit'); });
+    const exit = jest.spyOn(process, 'exit').mockImplementation(() => {
+        throw new Error('exit');
+    });
     const log = jest.spyOn(console, 'error').mockImplementation(() => {});
     try {
         let env;
-        jest.isolateModules(() => { env = require('../../src/config/env'); });
+        jest.isolateModules(() => {
+            env = require('../../src/config/env');
+        });
         return env;
     } finally {
         process.env = saved;
@@ -27,10 +31,14 @@ describe('environment validation', () => {
     });
 
     test('production without CSRF_SECRET refuses to start', () => {
-        expect(() => loadEnv({
-            NODE_ENV: 'production',
-            MONGO_URI: 'mongodb://db/cw', REDIS_URL: 'redis://r:6379', ORIGIN: 'https://app.example.com'
-        })).toThrow('exit');
+        expect(() =>
+            loadEnv({
+                NODE_ENV: 'production',
+                MONGO_URI: 'mongodb://db/cw',
+                REDIS_URL: 'redis://r:6379',
+                ORIGIN: 'https://app.example.com',
+            })
+        ).toThrow('exit');
     });
 
     test('rejects a non-Mongo MONGO_URI', () => {

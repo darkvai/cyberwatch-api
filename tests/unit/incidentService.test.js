@@ -8,7 +8,7 @@ let mongoServer;
 
 beforeAll(async () => {
     mongoServer = await MongoMemoryServer.create();
-    await mongoose.connect(mongoServer.getUri(),{runtimeAdapters: { os }});
+    await mongoose.connect(mongoServer.getUri(), { runtimeAdapters: { os } });
     await Incident.syncIndexes(); // Ensures the partial unique index is active
 }, 60_000);
 
@@ -34,14 +34,26 @@ describe('Incident Service Business Logic', () => {
             windowMs: 120000,
             severity: 'High',
             assignedTier: 'L1',
-            tags: ['T1110']
+            tags: ['T1110'],
         };
         // Mirrors a real LogEvent: it has no hostname field; the hostname comes from the asset.
         const savedLog = { _id: new mongoose.Types.ObjectId() };
         const hostname = 'finance-01';
 
-        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id], hostname });
-        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id], hostname });
+        await incidentService.createOrDedupeSystemIncident({
+            rule,
+            savedLog,
+            assetId,
+            logIds: [savedLog._id],
+            hostname,
+        });
+        await incidentService.createOrDedupeSystemIncident({
+            rule,
+            savedLog,
+            assetId,
+            logIds: [savedLog._id],
+            hostname,
+        });
 
         const all = await Incident.find({ asset_id: assetId });
         expect(all).toHaveLength(1);
@@ -53,14 +65,23 @@ describe('Incident Service Business Logic', () => {
     // ── F15: incident title ─────────────────────────────────────────────
     test('never renders "undefined" in the title when no hostname is given', async () => {
         const rule = {
-            id: 'RULE_T1070_001_LOG_CLEAR', mitre: 'T1070.001', name: 'Log Cleared',
-            matchEvent: 'Audit_Log_Cleared', threshold: 1, windowMs: 60000,
-            severity: 'Critical', assignedTier: 'L3', tags: ['T1070.001']
+            id: 'RULE_T1070_001_LOG_CLEAR',
+            mitre: 'T1070.001',
+            name: 'Log Cleared',
+            matchEvent: 'Audit_Log_Cleared',
+            threshold: 1,
+            windowMs: 60000,
+            severity: 'Critical',
+            assignedTier: 'L3',
+            tags: ['T1070.001'],
         };
         const savedLog = { _id: new mongoose.Types.ObjectId() };
 
         const incident = await incidentService.createOrDedupeSystemIncident({
-            rule, savedLog, assetId: new mongoose.Types.ObjectId(), logIds: [savedLog._id]
+            rule,
+            savedLog,
+            assetId: new mongoose.Types.ObjectId(),
+            logIds: [savedLog._id],
         });
 
         expect(incident.title).not.toMatch(/undefined/);
@@ -74,7 +95,7 @@ describe('Incident Service Business Logic', () => {
             description: 'Testing optimistic locking',
             severity: 'High',
             status: 'Open',
-            asset_id: new mongoose.Types.ObjectId()
+            asset_id: new mongoose.Types.ObjectId(),
         });
 
         // Analyst A updates using __v = 0 -> succeeds (__v becomes 1)
@@ -82,9 +103,9 @@ describe('Incident Service Business Logic', () => {
         expect(updated.__v).toBe(1);
 
         // Analyst B tries to update using stale __v = 0 -> throws 409
-        await expect(
-            incidentService.updateIncidentStatus(ticket._id, 'Escalated', 0)
-        ).rejects.toMatchObject({ statusCode: 409 });
+        await expect(incidentService.updateIncidentStatus(ticket._id, 'Escalated', 0)).rejects.toMatchObject({
+            statusCode: 409,
+        });
     });
 
     // ── Status FSM ──────────────────────────────────────────────────────
@@ -94,7 +115,7 @@ describe('Incident Service Business Logic', () => {
             description: 'Valid transitions',
             severity: 'Medium',
             status: 'Open',
-            asset_id: new mongoose.Types.ObjectId()
+            asset_id: new mongoose.Types.ObjectId(),
         });
 
         const t1 = await incidentService.updateIncidentStatus(ticket._id, 'In Progress');
@@ -113,12 +134,12 @@ describe('Incident Service Business Logic', () => {
             description: 'Invalid transition test',
             severity: 'Low',
             status: 'Resolved',
-            asset_id: new mongoose.Types.ObjectId()
+            asset_id: new mongoose.Types.ObjectId(),
         });
 
-        await expect(
-            incidentService.updateIncidentStatus(ticket._id, 'Open')
-        ).rejects.toMatchObject({ statusCode: 400 });
+        await expect(incidentService.updateIncidentStatus(ticket._id, 'Open')).rejects.toMatchObject({
+            statusCode: 400,
+        });
     });
 
     // ── SLA Calculation ─────────────────────────────────────────────────
@@ -128,7 +149,7 @@ describe('Incident Service Business Logic', () => {
             description: 'Should have 1h SLA',
             severity: 'Critical',
             status: 'Open',
-            asset_id: new mongoose.Types.ObjectId()
+            asset_id: new mongoose.Types.ObjectId(),
         });
 
         const lowTicket = await Incident.create({
@@ -136,7 +157,7 @@ describe('Incident Service Business Logic', () => {
             description: 'Should have 48h SLA',
             severity: 'Low',
             status: 'Open',
-            asset_id: new mongoose.Types.ObjectId()
+            asset_id: new mongoose.Types.ObjectId(),
         });
 
         expect(criticalTicket.due_at).toBeDefined();
@@ -149,8 +170,8 @@ describe('Incident Service Business Logic', () => {
         const criticalDelta = criticalTicket.due_at - criticalTicket.createdAt;
         const lowDelta = lowTicket.due_at - lowTicket.createdAt;
 
-        expect(criticalDelta).toBeCloseTo(1 * 60 * 60 * 1000, -4);   // ~1 hour
-        expect(lowDelta).toBeCloseTo(48 * 60 * 60 * 1000, -4);        // ~48 hours
+        expect(criticalDelta).toBeCloseTo(1 * 60 * 60 * 1000, -4); // ~1 hour
+        expect(lowDelta).toBeCloseTo(48 * 60 * 60 * 1000, -4); // ~48 hours
     });
 
     // ── Partial Index Reset ─────────────────────────────────────────────
@@ -165,13 +186,19 @@ describe('Incident Service Business Logic', () => {
             windowMs: 120000,
             severity: 'High',
             assignedTier: 'L1',
-            tags: ['T1110']
+            tags: ['T1110'],
         };
         const savedLog = { _id: new mongoose.Types.ObjectId() };
         const hostname = 'hr-pc';
 
         // 1. Create the first incident
-        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id], hostname });
+        await incidentService.createOrDedupeSystemIncident({
+            rule,
+            savedLog,
+            assetId,
+            logIds: [savedLog._id],
+            hostname,
+        });
 
         // 2. Resolve it so it falls out of the partial unique index
         const first = await Incident.findOne({ asset_id: assetId, rule_id: rule.id });
@@ -179,23 +206,30 @@ describe('Incident Service Business Logic', () => {
         await first.save();
 
         // 3. A new alert should create a *second* ticket, not update the resolved one
-        await incidentService.createOrDedupeSystemIncident({ rule, savedLog, assetId, logIds: [savedLog._id], hostname });
+        await incidentService.createOrDedupeSystemIncident({
+            rule,
+            savedLog,
+            assetId,
+            logIds: [savedLog._id],
+            hostname,
+        });
 
         const all = await Incident.find({ asset_id: assetId, rule_id: rule.id });
         expect(all).toHaveLength(2);
-        expect(all.filter(i => i.status === 'Resolved')).toHaveLength(1);
-        expect(all.filter(i => i.status === 'Open')).toHaveLength(1);
+        expect(all.filter((i) => i.status === 'Resolved')).toHaveLength(1);
+        expect(all.filter((i) => i.status === 'Open')).toHaveLength(1);
     });
 });
 
 // ── Escalation (F5: escalation must respect the status FSM) ─────────────
 describe('Incident escalation', () => {
-    const makeTicket = (status) => Incident.create({
-        title: `Escalation test (${status})`,
-        description: 'Escalation FSM test ticket',
-        severity: 'High',
-        status
-    });
+    const makeTicket = (status) =>
+        Incident.create({
+            title: `Escalation test (${status})`,
+            description: 'Escalation FSM test ticket',
+            severity: 'High',
+            status,
+        });
 
     test.each(['Open', 'In Progress'])('escalates a %s ticket and stores the reason', async (status) => {
         const ticket = await makeTicket(status);
@@ -211,17 +245,20 @@ describe('Incident escalation', () => {
         expect(stored.__v).toBe(ticket.__v + 1); // went through save() + optimistic concurrency
     });
 
-    test.each(['Resolved', 'Escalated', 'Flagged'])('rejects escalating a %s ticket with statusCode 400', async (status) => {
-        const ticket = await makeTicket(status);
+    test.each(['Resolved', 'Escalated', 'Flagged'])(
+        'rejects escalating a %s ticket with statusCode 400',
+        async (status) => {
+            const ticket = await makeTicket(status);
 
-        await expect(
-            incidentService.escalateIncident(ticket._id, 'Should not be allowed')
-        ).rejects.toMatchObject({ statusCode: 400 });
+            await expect(
+                incidentService.escalateIncident(ticket._id, 'Should not be allowed')
+            ).rejects.toMatchObject({ statusCode: 400 });
 
-        const stored = await Incident.findById(ticket._id);
-        expect(stored.status).toBe(status);          // unchanged
-        expect(stored.escalation_reason).toBeNull(); // nothing written
-    });
+            const stored = await Incident.findById(ticket._id);
+            expect(stored.status).toBe(status); // unchanged
+            expect(stored.escalation_reason).toBeNull(); // nothing written
+        }
+    );
 
     test('returns null for an unknown incident id', async () => {
         const result = await incidentService.escalateIncident(new mongoose.Types.ObjectId(), 'Missing');

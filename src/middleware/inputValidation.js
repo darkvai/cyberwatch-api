@@ -26,8 +26,8 @@ const validate = (schemas) => (req, res, next) => {
                 error: 'Validation failed',
                 details: err.issues.map((issue) => ({
                     field: issue.path.join('.') || 'body',
-                    message: issue.message
-                }))
+                    message: issue.message,
+                })),
             });
         }
         return next(err);

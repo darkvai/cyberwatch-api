@@ -1,53 +1,53 @@
 stages:
-  - test
-  - build
+    - test
+    - build
 
 variables:
-  IMAGE: $DOCKERHUB_USERNAME/cyberwatch-api
+    IMAGE: $DOCKERHUB_USERNAME/cyberwatch-api
 
 # ── Test: Jest + Supertest against a real Redis service ──────────────
 test:
-  stage: test
-  image: node:26            # Debian-based, not alpine: mongodb-memory-server binaries need glibc
-  services:
-    - name: redis:8-alpine
-      alias: redis
-  variables:
-    REDIS_URL: redis://redis:6379
-    MONGOMS_DOWNLOAD_DIR: $CI_PROJECT_DIR/.cache/mongodb-binaries
-  cache:
-    key:
-      files: [package-lock.json]
-    paths:
-      - .npm/
-      - .cache/mongodb-binaries/
-  script:
-    - npm ci --cache .npm --prefer-offline
-    - npm test
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH
-    - if: $CI_COMMIT_TAG
+    stage: test
+    image: node:26 # Debian-based, not alpine: mongodb-memory-server binaries need glibc
+    services:
+        - name: redis:8-alpine
+          alias: redis
+    variables:
+        REDIS_URL: redis://redis:6379
+        MONGOMS_DOWNLOAD_DIR: $CI_PROJECT_DIR/.cache/mongodb-binaries
+    cache:
+        key:
+            files: [package-lock.json]
+        paths:
+            - .npm/
+            - .cache/mongodb-binaries/
+    script:
+        - npm ci --cache .npm --prefer-offline
+        - npm test
+    rules:
+        - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+        - if: $CI_COMMIT_BRANCH
+        - if: $CI_COMMIT_TAG
 
 # ── Build & push the API image to Docker Hub ─────────────────────────
 build_image:
-  stage: build
-  image: docker:27
-  services:
-    - docker:27-dind
-  variables:
-    DOCKER_TLS_CERTDIR: "/certs"
-  before_script:
-    - echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
-  script:
-    - |
-      if [ -n "$CI_COMMIT_TAG" ]; then
-        TAGS="-t $IMAGE:${CI_COMMIT_TAG#v} -t $IMAGE:latest"
-      else
-        TAGS="-t $IMAGE:main-$CI_COMMIT_SHORT_SHA"
-      fi
-    - docker build $TAGS .
-    - docker push --all-tags $IMAGE
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH   # main -> main-<sha>
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/      # v1.2.0 -> 1.2.0 + latest
+    stage: build
+    image: docker:27
+    services:
+        - docker:27-dind
+    variables:
+        DOCKER_TLS_CERTDIR: '/certs'
+    before_script:
+        - echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+    script:
+        - |
+            if [ -n "$CI_COMMIT_TAG" ]; then
+              TAGS="-t $IMAGE:${CI_COMMIT_TAG#v} -t $IMAGE:latest"
+            else
+              TAGS="-t $IMAGE:main-$CI_COMMIT_SHORT_SHA"
+            fi
+        - docker build $TAGS .
+        - docker push --all-tags $IMAGE
+    rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH # main -> main-<sha>
+        - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ # v1.2.0 -> 1.2.0 + latest

@@ -9,33 +9,26 @@ function hashKey(rawKey) {
     return crypto.createHash('sha256').update(rawKey).digest('hex');
 }
 
-
-
 exports.generateApiKey = async (consumerName, scopes = ['logs:write']) => {
-
     const randomBytes = crypto.randomBytes(32).toString('hex');
-    
 
     const rawKey = `cw_live_${randomBytes}`;
-    
+
     const keyPrefix = rawKey.substring(0, 16);
-    
+
     const keyHash = hashKey(rawKey);
-    
+
     const newKey = new ApiKey({
         key_hash: keyHash,
         key_prefix: keyPrefix,
         consumer_name: consumerName,
-        scopes: scopes
+        scopes: scopes,
     });
-    
+
     await newKey.save();
-    
 
-    return { id:newKey._id , rawKey, keyPrefix, consumerName };
+    return { id: newKey._id, rawKey, keyPrefix, consumerName };
 };
-
-
 
 exports.verifyApiKey = async (rawKey) => {
     const incomingHash = hashKey(rawKey);
@@ -56,7 +49,7 @@ exports.verifyApiKey = async (rawKey) => {
     // 2. Cache miss -> MongoDB lookup matching your revoked_at schema
     const validKey = await ApiKey.findOne({
         key_hash: incomingHash,
-        revoked_at: null
+        revoked_at: null,
     }).lean();
 
     if (!validKey) {
@@ -68,7 +61,7 @@ exports.verifyApiKey = async (rawKey) => {
         _id: String(validKey._id),
         consumer_name: validKey.consumer_name,
         scopes: validKey.scopes,
-        key_prefix: validKey.key_prefix
+        key_prefix: validKey.key_prefix,
     };
 
     if (isRedisReady()) {
@@ -83,11 +76,7 @@ exports.verifyApiKey = async (rawKey) => {
 };
 
 exports.revokeApiKey = async (keyId) => {
-    const revoked = await ApiKey.findByIdAndUpdate(
-        keyId,
-        { revoked_at: new Date() },
-        { new: true }
-    ).lean();
+    const revoked = await ApiKey.findByIdAndUpdate(keyId, { revoked_at: new Date() }, { new: true }).lean();
 
     if (revoked && revoked.key_hash && isRedisReady()) {
         try {

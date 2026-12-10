@@ -1,13 +1,8 @@
-const {verifyApiKey} = require('../services/apiKeyService');
-
-
-
-
-
+const { verifyApiKey } = require('../services/apiKeyService');
 
 exports.requireApiKey = async (req, res, next) => {
     const authHeader = req.headers.authorization;
-    
+
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
         return res.status(401).json({ error: 'Unauthorized: Invalid or missing API Key.' });
     }
@@ -18,8 +13,6 @@ exports.requireApiKey = async (req, res, next) => {
     }
 
     try {
-                
-
         const validKey = await verifyApiKey(rawKey);
         if (!validKey) {
             return res.status(401).json({ error: 'Unauthorized: Invalid or missing API Key.' });
@@ -28,7 +21,7 @@ exports.requireApiKey = async (req, res, next) => {
         req.apiConsumer = {
             id: validKey._id,
             name: validKey.consumer_name,
-            scopes: validKey.scopes
+            scopes: validKey.scopes,
         };
 
         next();

@@ -1,83 +1,83 @@
 services:
-  mongodb:
-    image: mongo:latest
-    container_name: cyberwatch-db
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    mongodb:
+        image: mongo:latest
+        container_name: cyberwatch-db
+        restart: unless-stopped
+        environment:
+            MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+            MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
 
-    volumes:
-      - mongo_data:/data/db
-      - ./mongo-init:/docker-entrypoint-initdb.d:ro
-    
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    networks:
-      - soc-network
+        volumes:
+            - mongo_data:/data/db
+            - ./mongo-init:/docker-entrypoint-initdb.d:ro
 
-  redis:
-    image: redis:8-alpine
-    container_name: cyberwatch-redis
-    restart: unless-stopped
-    command: >
-      redis-server --requirepass ${REDIS_PASSWORD}
-      --maxmemory 256mb --maxmemory-policy noeviction
-    environment:
-      REDISCLI_AUTH: ${REDIS_PASSWORD}   # lets the healthcheck's redis-cli authenticate
-    ports:
-      - "127.0.0.1:6379:6379"            # localhost only; delete in production
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    networks:
-      - soc-network
+        healthcheck:
+            test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+            start_period: 30s
+        networks:
+            - soc-network
 
-  backend:
-    image: zeroth01/cyberwatch-api:1.0.1
-    container_name: cyberwatch-api
-    restart: always
-    ports:
-      - "5500:5000"
-    env_file:
-      - .env
-    environment:
-      PORT: 5000
-      MONGO_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/cyberwatch?authSource=admin
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - soc-network
+    redis:
+        image: redis:8-alpine
+        container_name: cyberwatch-redis
+        restart: unless-stopped
+        command: >
+            redis-server --requirepass ${REDIS_PASSWORD}
+            --maxmemory 256mb --maxmemory-policy noeviction
+        environment:
+            REDISCLI_AUTH: ${REDIS_PASSWORD} # lets the healthcheck's redis-cli authenticate
+        ports:
+            - '127.0.0.1:6379:6379' # localhost only; delete in production
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 3s
+            retries: 5
+        networks:
+            - soc-network
 
-  logstash:
-    image: docker.elastic.co/logstash/logstash:8.13.0
-    container_name: cyberwatch-logstash
-    environment:
-      - LS_JAVA_OPTS=-Xms512m -Xmx512m # Keep memory footprint low
-      - XPACK_MONITORING_ENABLED=false
-      - CYBERWATCH_API_KEY=${CYBERWATCH_API_KEY}
-    volumes:
-      - ./logstash/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
-    ports:
-      - "5044:5044" # Open this port for external Winlogbeat agents
-    depends_on:
-      backend:
-          condition: service_healthy
-    networks:
-      - soc-network
+    backend:
+        image: zeroth01/cyberwatch-api:1.0.1
+        container_name: cyberwatch-api
+        restart: always
+        ports:
+            - '5500:5000'
+        env_file:
+            - .env
+        environment:
+            PORT: 5000
+            MONGO_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/cyberwatch?authSource=admin
+            REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+        depends_on:
+            mongodb:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        networks:
+            - soc-network
+
+    logstash:
+        image: docker.elastic.co/logstash/logstash:8.13.0
+        container_name: cyberwatch-logstash
+        environment:
+            - LS_JAVA_OPTS=-Xms512m -Xmx512m # Keep memory footprint low
+            - XPACK_MONITORING_ENABLED=false
+            - CYBERWATCH_API_KEY=${CYBERWATCH_API_KEY}
+        volumes:
+            - ./logstash/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+        ports:
+            - '5044:5044' # Open this port for external Winlogbeat agents
+        depends_on:
+            backend:
+                condition: service_healthy
+        networks:
+            - soc-network
 volumes:
-  mongo_data:
+    mongo_data:
 
 networks:
-  soc-network:
-    driver: bridge
+    soc-network:
+        driver: bridge

@@ -17,12 +17,15 @@ module.exports = [
             globals: { ...globals.node },
         },
         rules: {
-            'no-unused-vars': ['error', {
-            argsIgnorePattern: '^_|^next$',
-            caughtErrorsIgnorePattern: '^_',
-            ignoreRestSiblings: true,          // allows: const { maxAge, ...rest } = obj
-        }],
-             eqeqeq: ['error', 'always', { null: 'ignore' }],
+            'no-unused-vars': [
+                'error',
+                {
+                    argsIgnorePattern: '^_|^next$',
+                    caughtErrorsIgnorePattern: '^_',
+                    ignoreRestSiblings: true, // allows: const { maxAge, ...rest } = obj
+                },
+            ],
+            eqeqeq: ['error', 'always', { null: 'ignore' }],
             'prefer-const': 'error',
             'no-var': 'error',
             'no-console': 'off',

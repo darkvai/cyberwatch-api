@@ -4,9 +4,6 @@ const env = require('./src/config/env');
 const connectDB = require('./src/config/NoSQLconnection.js');
 const app = require('./app.js');
 
-
-
-
 let server;
 
 const startServer = async () => {
@@ -28,7 +25,7 @@ const shutdown = (signal) => {
     });
     setTimeout(() => process.exit(1), 10_000).unref(); // force-exit if connections hang
 };
-process.on('SIGTERM', shutdown);  // docker stop
-process.on('SIGINT', shutdown);   // Ctrl+C
+process.on('SIGTERM', shutdown); // docker stop
+process.on('SIGINT', shutdown); // Ctrl+C
 
 startServer();
