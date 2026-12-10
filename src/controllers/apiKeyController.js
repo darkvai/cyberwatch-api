@@ -16,8 +16,9 @@ exports.createKey = async (req, res) => {
         consumer: keyData.consumerName
     });
     } catch (error) {
-        res.status(500).json({ error: 'Failed to generate key.' });
-    }
+    console.error('[apiKey.generate]', error);
+    res.status(500).json({ error: 'Failed to generate key.' });
+}
 };
 
 // GET /api/v1/admin/api-keys
@@ -28,8 +29,9 @@ exports.listKeys = async (req, res) => {
                          .select('key_prefix consumer_name scopes createdAt');
         res.status(200).json(keys);
     } catch (error) {
-        res.status(500).json({ error: 'Failed to retrieve keys.' });
-    }
+     console.error('[apiKey.generate]', error);
+      res.status(500).json({ error: 'Failed to generate key.' });
+}
 };
 
 // DELETE /v1/cyberwatch/admin/api-keys/:id
@@ -45,6 +47,7 @@ exports.revokeKey = async (req, res) => {
             prefix: revoked.key_prefix
         });
     } catch (error) {
-        res.status(500).json({ error: 'Failed to revoke key.' });
-    }
+     console.error('[apiKey.generate]', error);
+     res.status(500).json({ error: 'Failed to generate key.' });
+}
 };

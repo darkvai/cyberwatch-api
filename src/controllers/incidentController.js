@@ -70,18 +70,18 @@ exports.updateIncidentStatus = async (req, res) => {
 
 exports.deleteIncident = async (req,res) => {
     try{
-        let {id} = req.params;
+        const {id} = req.params;
         const deletedIncident = await deleteIncident(id);
         if(!deletedIncident){
-            return res.status(404).json({error : 'Inicident not found'});
+            return res.status(404).json({error : 'Incident not found'});
         };
         res.status(200).json({
             message: 'Incident successfully deleted',
             deletedId: deletedIncident._id
         });
-}
-    catch(error){
-        res.status(500).json({error : "Server couldn't delete incident"});
+    } catch (error) {
+        console.error('[incident.delete]', error);
+        res.status(500).json({ error: 'Failed to delete incident.' });
     }
 
 }

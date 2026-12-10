@@ -222,11 +222,9 @@ class HttpClient {
             };
         } catch (err) {
             if (err.name === 'AbortError') {
-                throw new Error(`${method} ${reqPath} timed out after ${this.timeoutMs}ms`);
-            }
+            throw new Error(`${method} ${reqPath} timed out after ${this.timeoutMs}ms`, { cause: err });            }
             const causeCode = err.cause && err.cause.code ? ` (${err.cause.code})` : '';
-            throw new Error(`${method} ${reqPath} failed: ${err.message}${causeCode}`);
-        } finally {
+            throw new Error(`${method} ${reqPath} failed: ${err.message}${causeCode}`, { cause: err });        } finally {
             clearTimeout(timer);
         }
     }

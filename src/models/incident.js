@@ -81,7 +81,7 @@ incidentSchema.index(
 incidentSchema.pre('save', function () {
     if (this.isNew) {
         const creationTime = this.createdAt ? this.createdAt.getTime() : Date.now();
-        let addHours = 0;
+        let addHours ;
 
         switch (this.severity) {
             case 'Critical': addHours = 1; break;

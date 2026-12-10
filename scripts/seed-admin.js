@@ -1,6 +1,6 @@
 
 require('dotenv').config();
-const env = require('../src/config/env');const mongoose = require('mongoose');
+require('../src/config/env');const mongoose = require('mongoose');
 const connectDB = require('../src/config/NoSQLconnection');
 const { provisionAnalyst } = require('../src/services/analystService');
 

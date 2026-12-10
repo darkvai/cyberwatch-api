@@ -1,6 +1,5 @@
 // src/validators/cyberwatchSchemas.js
 const { z } = require('zod');
-const { id } = require('zod/locales');
 
 // Reusable MongoDB ObjectId validator (prevents CastError 500s on invalid :id)
 const objectIdSchema = z

@@ -1,6 +1,5 @@
 const correlationEngine = require('../../src/services/correlationEngine');
 const incidentService = require('../../src/services/incidentService');
-const {closeRedis} = require("../../src/config/redis");
 
 jest.mock('../../src/services/incidentService');
 

@@ -13,7 +13,7 @@ const requireAuth = async (req,res,next) =>{
     }
         try{
             //Querying session data from redis Cache.
-            let session_raw = await redis.get(`${SESSION_PREFIX}${sessionID}`);
+            const session_raw = await redis.get(`${SESSION_PREFIX}${sessionID}`);
             if (!session_raw) {
                 return res.status(401).json({ error: 'Unauthorized: Session expired or invalid' });
         }

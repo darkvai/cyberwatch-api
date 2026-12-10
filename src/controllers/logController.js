@@ -1,6 +1,6 @@
 
 
-const {normalizePayload , mapSeverity , saveLog , searchLog} = require('../services/logsIngestionService.js');
+const {saveLog , searchLog} = require('../services/logsIngestionService.js');
 const {discoverAndRegisterAsset} = require('../services/assetService.js')
 
 

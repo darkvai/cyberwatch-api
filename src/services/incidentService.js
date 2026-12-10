@@ -25,7 +25,7 @@ exports.addIncident = async (data,analyst_id) =>{
                 analyst_id: analyst_id 
             };
     
-    let newIncident = new Incident(ticketData);
+    const newIncident = new Incident(ticketData);
             
             // 1. Save the document to the database first
     await newIncident.save(); 
@@ -40,7 +40,7 @@ exports.addIncident = async (data,analyst_id) =>{
  * Creates a new incident or deduplicates into an existing one for system-generated (correlation) alerts.
  * Uses the partial unique index (asset_id + rule_id where status ∈ [Open, In Progress, Escalated]).
  */
-exports.createOrDedupeSystemIncident = async ({ rule, savedLog, assetId, logIds , hostname }) => {
+exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds , hostname }) => {
     const openFilter = {
         asset_id: assetId,
         rule_id: rule.id,
