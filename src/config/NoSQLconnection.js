@@ -1,10 +1,11 @@
+const env = require('./env.js');
 const mongoose = require('mongoose');
 
 const connectDB = async () => {
-  const mongoURI = process.env.MONGO_URI || 'mongodb://localhost:27017/cyberwatch';
+  const mongoURI = env.MONGO_URI ;
   try {
     await mongoose.connect(mongoURI);
-    console.log(`Connected to MongoDB at ${mongoURI}...`);
+    console.log(`Connected to MongoDB at ...`);
     mongoose.set('sanitizeFilter', true);
   } catch (err) {
     console.error('Could not connect to MongoDB...', err);

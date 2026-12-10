@@ -1,10 +1,10 @@
 // server.js
 require('dotenv').config();
+const env = require('./src/config/env');
 const connectDB = require('./src/config/NoSQLconnection.js');
 const app = require('./app.js');
 
 
-const PORT = process.env.PORT || 3000;
 
 
 
@@ -13,7 +13,7 @@ let server;
 const startServer = async () => {
     try {
         connectDB().then(() => {
-        server = app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+        server = app.listen(env.PORT, () => console.log(`Server running on port ${env.PORT}`));
         });
     } catch (err) {
         console.error('Failed to start server:', err);

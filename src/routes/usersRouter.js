@@ -1,5 +1,6 @@
 const express = require('express');
 const usersRouter= express.Router();
+const env = require('../config/env');
 const {requireAuth,requireRole} = require('../middleware/authMiddleware.js');
 const {login_post,logout_post} = require('../controllers/authController.js');
 const {createAnalyst} = require('../controllers/analystController.js');
@@ -17,7 +18,7 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   passOnStoreError: false,
-  skip: () => process.env.NODE_ENV === 'test' && process.env.TEST_RATE_LIMIT !== 'true',
+  skip: () => env.NODE_ENV === 'test' && process.env.TEST_RATE_LIMIT !== 'true',
   store: new RedisStore({
     prefix: 'cw:rl:login:',
     sendCommand: (command, ...args) => redis.call(command, ...args),

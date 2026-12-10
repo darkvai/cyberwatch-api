@@ -1,8 +1,9 @@
+const env = require('./env.js');
 const Redis = require('ioredis');
 
-const isTest = process.env.NODE_ENV === 'test';
-const redisUrl = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
-const parsedTestDb = Number.parseInt(process.env.REDIS_TEST_DB || '1', 10);
+const isTest = env.NODE_ENV === 'test';
+const redisUrl = env.REDIS_URL || 'redis://127.0.0.1:6379';
+const parsedTestDb = Number.parseInt(env.REDIS_TEST_DB || '1', 10);
 const testDb = Number.isFinite(parsedTestDb) ? parsedTestDb : 1;
 
 const redis = new Redis(redisUrl, {

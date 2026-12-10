@@ -1,4 +1,6 @@
 // src/services/correlationEngine.js
+
+const env = require('../config/env.js');
 const rules = require('../config/correlationRules');
 const incidentService = require('./incidentService');
 const { redis, isRedisReady } = require('../config/redis');
@@ -65,7 +67,7 @@ exports.evaluate = async (savedLog, assetId , hostname) => {
                     triggeringLogIds = logIds;
                 }
             } catch (err) {
-                if (process.env.NODE_ENV !== 'test') {
+                if (env.NODE_ENV !== 'test') {
                     console.error('[CorrelationEngine] Redis fallback triggered:', err.message);
                 }
                 triggeringLogIds = evaluateInMemoryFallback(redisKey, now, savedLog, rule);
@@ -88,7 +90,7 @@ exports.evaluate = async (savedLog, assetId , hostname) => {
 
 exports.resetState = async () => {
     fallbackWindowStore.clear();
-    if (process.env.NODE_ENV === 'test' && isRedisReady()) {
+    if (env.NODE_ENV === 'test' && isRedisReady()) {
         await redis.flushdb();
     }
 };

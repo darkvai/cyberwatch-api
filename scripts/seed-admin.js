@@ -1,6 +1,6 @@
-// scripts/seed-admin.js
+
 require('dotenv').config();
-const mongoose = require('mongoose');
+const env = require('../src/config/env');const mongoose = require('mongoose');
 const connectDB = require('../src/config/NoSQLconnection');
 const { provisionAnalyst } = require('../src/services/analystService');
 

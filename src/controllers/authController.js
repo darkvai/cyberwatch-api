@@ -1,4 +1,5 @@
 const {loginAnalyst} =require('../services/authService.js');
+const env = require('../config/env.js');
 const { redis, isRedisReady } = require('../config/redis');
 
 
@@ -9,7 +10,7 @@ const SESSION_PREFIX = 'cw:session:';
 const getSessionCookieOptions = () => ({
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: env.NODE_ENV === 'production',
     path: '/',
     maxAge: SESSION_MAX_AGE_MS
 });

@@ -1,14 +1,15 @@
-// src/middleware/csrf.js
-const { doubleCsrf } = require('csrf-csrf');
 
-const isProd = process.env.NODE_ENV === 'production';
+const { doubleCsrf } = require('csrf-csrf');
+const env = require('../config/env.js');
+
+const isProd = env.NODE_ENV === 'production';
 
 const {
     invalidCsrfTokenError,
     generateCsrfToken,
     doubleCsrfProtection
 } = doubleCsrf({
-    getSecret: () => process.env.CSRF_SECRET ,
+    getSecret: () => env.CSRF_SECRET ,
     getSessionIdentifier: (req) =>req.cookies?.sid || (req.ip ? req.ip.replace(/^::ffff:/, '') : 'anonymous') ,
     cookieName: isProd ? '__Host-cw.x-csrf-token' : 'cw.x-csrf-token',
     cookieOptions: {
