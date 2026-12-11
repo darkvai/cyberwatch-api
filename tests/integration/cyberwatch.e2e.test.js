@@ -414,7 +414,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             });
             expect(res.status).toBe(404);
         });
-                // Fresh manual incident per test, so these don't depend on earlier tests' state
+        // Fresh manual incident per test, so these don't depend on earlier tests' state
         const createFixtureIncident = async (title) => {
             const res = await csrfRequest(l3Agent, 'post', `${BASE}/incidents`, {
                 title,
@@ -448,7 +448,8 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
 
             // One token for both requests: fetching two at once on the same agent would overwrite the CSRF cookie
             const token = await fetchCsrfToken(l3Agent);
-            const send = (status) => l3Agent.patch(url).set(CSRF_HEADER, token).send({ status, __v: inc.__v });
+            const send = (status) =>
+                l3Agent.patch(url).set(CSRF_HEADER, token).send({ status, __v: inc.__v });
 
             // In Progress <-> Escalated is valid in both orders, so the loser can only fail on the version
             const results = await Promise.all([send('In Progress'), send('Escalated')]);

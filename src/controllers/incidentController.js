@@ -60,7 +60,8 @@ exports.updateIncidentStatus = async (req, res) => {
     } catch (error) {
         console.error('Error updating status:', error);
         if (error.name === 'VersionError') {
-            return res.status(409).json({ error: 'Version conflict' });        }
+            return res.status(409).json({ error: 'Version conflict' });
+        }
         return res.status(error.statusCode || 500).json({
             error: error.statusCode ? error.message : 'Server error updating incident.',
         });
