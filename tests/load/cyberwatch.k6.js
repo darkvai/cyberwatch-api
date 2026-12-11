@@ -5,8 +5,8 @@ import { Trend, Counter, Rate } from 'k6/metrics';
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:5500';
 const API_BASE = `${BASE_URL}/v1/cyberwatch`;
 const PRE_MINTED_KEY = __ENV.API_KEY || '';
-const ADMIN_USERNAME = __ENV.ADMIN_USER || `k6_l3_${Date.now()}`;
-const ADMIN_PASSWORD = __ENV.ADMIN_PASS || 'K6LoadTest123!';
+const ADMIN_USERNAME = __ENV.ADMIN_USER;
+const ADMIN_PASSWORD = __ENV.ADMIN_PASS;
 
 // Custom Track B telemetry metrics
 const ingestLatency = new Trend('cw_ingest_latency_ms', true);
@@ -50,13 +50,27 @@ export const options = {
     },
 };
 
-function extractJwtCookie(res) {
-    if (res.cookies && res.cookies.jwt && res.cookies.jwt.length > 0) {
-        return `jwt=${res.cookies.jwt[0].value}`;
+// Finds a cookie by exact name or suffix (the CSRF cookie is "__Host-cw.x-csrf-token" in production)
+function findCookie(res, suffix) {
+    for (const name in res.cookies) {
+        if (name === suffix || name.endsWith(suffix)) {
+            return `${name}=${res.cookies[name][0].value}`;
+        }
     }
-    const setCookie = res.headers['Set-Cookie'] || res.headers['set-cookie'] || '';
-    const match = String(setCookie).match(/jwt=([^;]+)/);
-    return match ? `jwt=${match[1]}` : '';
+    return null;
+}
+
+// GET a CSRF token. Before login it's bound to the client IP; after login, to the sid cookie.
+function fetchCsrf(cookieHeader) {
+    const res = http.get(`${API_BASE}/csrf-token`, {
+        headers: cookieHeader ? { Cookie: cookieHeader } : {},
+        tags: { name: 'setup_csrf' },
+    });
+    const cookie = findCookie(res, 'x-csrf-token');
+    if (res.status !== 200 || !cookie) {
+        throw new Error(`GET /csrf-token failed (${res.status}): ${res.body}`);
+    }
+    return { token: res.json('csrfToken'), cookie };
 }
 
 export function setup() {
@@ -84,42 +98,38 @@ export function setup() {
     }
 
     // 2. Provision L3 analyst (tolerates 409 if reusing an existing ADMIN_USER)
-    const regRes = http.post(
-        `${API_BASE}/register`,
-        JSON.stringify({
-            name: 'k6 Benchmark Admin',
-            username: ADMIN_USERNAME,
-            password: ADMIN_PASSWORD,
-            role: 'L3',
-        }),
-        { headers: { 'Content-Type': 'application/json' }, tags: { name: 'setup_register' } }
-    );
-    if (regRes.status !== 201 && regRes.status !== 409) {
-        throw new Error(`Setup /register failed (${regRes.status}): ${regRes.body}`);
+        // 2. Require an existing L3 (anonymous /register is blocked since F1)
+    if (!ADMIN_USERNAME || !ADMIN_PASSWORD) {
+        throw new Error('Set ADMIN_USER and ADMIN_PASS to an existing L3 analyst (see npm run seed:admin)');
     }
 
-    // 3. Authenticate once and grab the HTTP-only JWT cookie manually
+    // 3. Log in with a pre-login CSRF token, then keep the sid session cookie
+    const pre = fetchCsrf();
     const loginRes = http.post(
         `${API_BASE}/login`,
         JSON.stringify({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD }),
-        { headers: { 'Content-Type': 'application/json' }, tags: { name: 'setup_login' } }
+        {
+            headers: { 'Content-Type': 'application/json', 'x-csrf-token': pre.token, Cookie: pre.cookie },
+            tags: { name: 'setup_login' },
+        }
     );
-    const cookieHeader = extractJwtCookie(loginRes);
-    if (loginRes.status !== 200 || !cookieHeader) {
+    const sid = findCookie(loginRes, 'sid');
+    if (loginRes.status !== 200 || !sid) {
         throw new Error(`Setup /login failed (${loginRes.status}): ${loginRes.body}`);
     }
 
-    // 4. Use provided API_KEY or mint a fresh M2M key via L3 endpoint
+    // 4. The pre-login token is bound to the IP and now invalid: fetch one bound to the session
+    const post = fetchCsrf(sid);
+    const cookieHeader = `${sid}; ${post.cookie}`;
+
+    // 5. Use the provided API_KEY or mint a fresh M2M key via the L3 endpoint
     let apiKey = PRE_MINTED_KEY;
     if (!apiKey) {
         const keyRes = http.post(
             `${API_BASE}/admin/api-keys`,
-            JSON.stringify({ consumer_name: `k6-trackb-${runTag}` }),
+            JSON.stringify({ consumer_name: `k6-load-${runTag}` }),
             {
-                headers: {
-                    'Content-Type': 'application/json',
-                    Cookie: cookieHeader,
-                },
+                headers: { 'Content-Type': 'application/json', 'x-csrf-token': post.token, Cookie: cookieHeader },
                 tags: { name: 'setup_mint_key' },
             }
         );

@@ -1,5 +1,5 @@
 const Incident = require('../models/incident');
-
+const mongoose = require('mongoose');
 // Valid status transitions (Finite State Machine)
 const VALID_TRANSITIONS = {
     Open: ['In Progress', 'Escalated', 'Resolved'],
@@ -42,8 +42,9 @@ exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds, hostname 
     const openFilter = {
         asset_id: assetId,
         rule_id: rule.id,
-        status: { $in: ['Open', 'In Progress', 'Escalated'] },
+        status: mongoose.trusted({ $in: ['Open', 'In Progress', 'Escalated'] }),
     };
+
 
     const atomicUpdate = {
         $inc: { alert_count: 1 },
@@ -53,8 +54,7 @@ exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds, hostname 
 
     // 1. Fast atomic dedupe path (zero lost increments under concurrent bursts)
     const updated = await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
-        returnDocument: 'after',
-        sanitizeFilter: false,
+        returnDocument: 'after'
     });
     if (updated) {
         return updated;
@@ -80,7 +80,7 @@ exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds, hostname 
         if (err.code === 11000) {
             return await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
                 returnDocument: 'after',
-                sanitizeFilter: false,
+                
             });
         }
         throw err;

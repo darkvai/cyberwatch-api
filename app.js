@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const parser = require('cookie-parser');
+const mongoose = require('mongoose');
+mongoose.set('sanitizeFilter', true);
 const app = express();
 
 const incidentRouter = require('./src/routes/incidentRouter.js');
