@@ -414,7 +414,66 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             });
             expect(res.status).toBe(404);
         });
+                // Fresh manual incident per test, so these don't depend on earlier tests' state
+        const createFixtureIncident = async (title) => {
+            const res = await csrfRequest(l3Agent, 'post', `${BASE}/incidents`, {
+                title,
+                description: 'M1 regression fixture',
+                severity: 'Low',
+            });
+            expect(res.status).toBe(201);
+            return res.body.incident;
+        };
 
+        test('PATCH with a stale __v returns 409 and leaves the incident unchanged', async () => {
+            const inc = await createFixtureIncident('Stale version fixture');
+            const url = `${BASE}/incidents/${inc._id}`;
+
+            const first = await csrfRequest(l3Agent, 'patch', url, { status: 'In Progress', __v: inc.__v });
+            expect(first.status).toBe(200);
+            expect(first.body.__v).toBe(inc.__v + 1);
+
+            // Same (now outdated) version: a second analyst working from a stale view
+            const stale = await csrfRequest(l3Agent, 'patch', url, { status: 'Escalated', __v: inc.__v });
+            expect(stale.status).toBe(409);
+            expect(stale.body.error).toMatch(/conflict/i);
+
+            const after = await l3Agent.get(url);
+            expect(after.body.status).toBe('In Progress');
+        });
+
+        test('two concurrent PATCHes with the same __v: exactly one wins, the other gets 409 ', async () => {
+            const inc = await createFixtureIncident('Concurrent update fixture');
+            const url = `${BASE}/incidents/${inc._id}`;
+
+            // One token for both requests: fetching two at once on the same agent would overwrite the CSRF cookie
+            const token = await fetchCsrfToken(l3Agent);
+            const send = (status) => l3Agent.patch(url).set(CSRF_HEADER, token).send({ status, __v: inc.__v });
+
+            // In Progress <-> Escalated is valid in both orders, so the loser can only fail on the version
+            const results = await Promise.all([send('In Progress'), send('Escalated')]);
+            const statuses = results.map((r) => r.status).sort();
+
+            expect(statuses).toEqual([200, 409]);
+            expect(results.find((r) => r.status === 409).body.error).toMatch(/conflict/i);
+        });
+
+        test('PATCH cannot move a Resolved incident to another status (400) ', async () => {
+            const inc = await createFixtureIncident('Resolved terminal fixture');
+            const url = `${BASE}/incidents/${inc._id}`;
+
+            const resolved = await csrfRequest(l3Agent, 'patch', url, { status: 'Resolved' });
+            expect(resolved.status).toBe(200);
+
+            for (const status of ['Open', 'In Progress', 'Escalated']) {
+                const res = await csrfRequest(l3Agent, 'patch', url, { status });
+                expect(res.status).toBe(400);
+                expect(res.body.error).toMatch(/Invalid status transition/);
+            }
+
+            const after = await l3Agent.get(url);
+            expect(after.body.status).toBe('Resolved');
+        });
         test('DELETE /incidents/:id rejects L1 (403) and allows L3', async () => {
             const forbidden = await csrfRequest(l1Agent, 'delete', `${BASE}/incidents/${createdIncidentId}`);
             expect(forbidden.status).toBe(403);

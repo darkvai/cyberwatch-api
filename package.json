@@ -5,6 +5,7 @@
     "main": "server.js",
     "scripts": {
         "test": "jest --runInBand",
+        "test:coverage": "jest --runInBand --coverage",
         "start": "node server.js",
         "seed:admin": "node scripts/seed-admin.js",
         "lint": "eslint .",

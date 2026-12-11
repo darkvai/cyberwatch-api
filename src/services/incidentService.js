@@ -97,17 +97,17 @@ exports.updateIncidentStatus = async (id, newStatus, expectedVersion) => {
             throw err;
         }
 
+        if (ticket.__v !== expectedVersion) {
+            const err = new Error('Conflict: document has been modified by another request');
+            err.statusCode = 409;
+            throw err;
+        }
+
         // Status FSM validation
         const allowed = VALID_TRANSITIONS[ticket.status];
         if (allowed && !allowed.includes(newStatus)) {
             const err = new Error(`Invalid status transition: ${ticket.status} → ${newStatus}`);
             err.statusCode = 400;
-            throw err;
-        }
-
-        if (ticket.__v !== expectedVersion) {
-            const err = new Error('Conflict: document has been modified by another request');
-            err.statusCode = 409;
             throw err;
         }
 
