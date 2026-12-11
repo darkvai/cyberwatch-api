@@ -85,4 +85,40 @@ describe('Log Normalization Business Logic', () => {
         });
         expect(res.event_type).toBe('Audit_Log_Cleared');
     });
+
+        // ── Winlogbeat hostname resolution (regression: k6 found every host collapsing into one asset) ──
+
+    describe('Winlogbeat hostname resolution', () => {
+        const winlogbeat = (host, winlog = {}) =>
+            normalizePayload({ body: { host, winlog: { event_id: 4625, ...winlog }, message: 'Failed logon' } });
+
+        test('reads the ECS field host.name (what Beats/Logstash actually send)', () => {
+            const res = winlogbeat({ name: 'WKS-01', ip: ['10.0.1.1'] });
+            expect(res.hostname).toBe('WKS-01');
+            expect(res.ip_address).toBe('10.0.1.1');
+        });
+
+        test('different hosts stay different assets (no collapse into unknown-win-host)', () => {
+            const a = winlogbeat({ name: 'WKS-01' });
+            const b = winlogbeat({ name: 'WKS-02' });
+            expect(a.hostname).not.toBe(b.hostname);
+            expect([a.hostname, b.hostname]).not.toContain('unknown-win-host');
+        });
+
+        test('prefers host.name over host.hostname and winlog.computer_name', () => {
+            const res = winlogbeat({ name: 'ECS-NAME', hostname: 'LEGACY-NAME' }, { computer_name: 'WINLOG-NAME' });
+            expect(res.hostname).toBe('ECS-NAME');
+        });
+
+        test('falls back to host.hostname, then winlog.computer_name', () => {
+            expect(winlogbeat({ hostname: 'LEGACY-NAME' }).hostname).toBe('LEGACY-NAME');
+            expect(winlogbeat(undefined, { computer_name: 'WINLOG-NAME' }).hostname).toBe('WINLOG-NAME');
+        });
+
+        test('uses unknown-win-host only when no host field is present at all', () => {
+            const res = winlogbeat(undefined);
+            expect(res.hostname).toBe('unknown-win-host');
+            expect(res.ip_address).toBe('0.0.0.0');
+        });
+    });
 });
