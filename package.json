@@ -51,17 +51,34 @@
         "supertest": "^7.3.2"
     },
     "jest": {
-    "testEnvironment": "node",
-    "setupFilesAfterEnv": ["<rootDir>/tests/setupRedis.js"],
-    "collectCoverageFrom": [
-        "src/**/*.js",
-        "!src/config/swagger.js",
-        "!src/config/correlationRules.js"
-    ],
-    "coverageReporters": ["text-summary", "text", "lcov", "cobertura"],
-    "coverageThreshold": {
-        "global": { "statements": 82, "branches": 65, "functions": 83, "lines": 82 },
-        "./src/services/": { "statements": 83, "branches": 72, "functions": 84, "lines": 84 }
+        "testEnvironment": "node",
+        "setupFilesAfterEnv": [
+            "<rootDir>/tests/setupRedis.js"
+        ],
+        "collectCoverageFrom": [
+            "src/**/*.js",
+            "!src/config/swagger.js",
+            "!src/config/correlationRules.js"
+        ],
+        "coverageReporters": [
+            "text-summary",
+            "text",
+            "lcov",
+            "cobertura"
+        ],
+        "coverageThreshold": {
+            "global": {
+                "statements": 82,
+                "branches": 65,
+                "functions": 83,
+                "lines": 82
+            },
+            "./src/services/": {
+                "statements": 83,
+                "branches": 72,
+                "functions": 84,
+                "lines": 84
+            }
+        }
     }
-}
 }
