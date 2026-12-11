@@ -45,7 +45,6 @@ exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds, hostname 
         status: mongoose.trusted({ $in: ['Open', 'In Progress', 'Escalated'] }),
     };
 
-
     const atomicUpdate = {
         $inc: { alert_count: 1 },
         $addToSet: { related_logs: { $each: logIds } },
@@ -54,7 +53,7 @@ exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds, hostname 
 
     // 1. Fast atomic dedupe path (zero lost increments under concurrent bursts)
     const updated = await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
-        returnDocument: 'after'
+        returnDocument: 'after',
     });
     if (updated) {
         return updated;
@@ -80,7 +79,6 @@ exports.createOrDedupeSystemIncident = async ({ rule, assetId, logIds, hostname 
         if (err.code === 11000) {
             return await Incident.findOneAndUpdate(openFilter, atomicUpdate, {
                 returnDocument: 'after',
-                
             });
         }
         throw err;

@@ -98,7 +98,7 @@ export function setup() {
     }
 
     // 2. Provision L3 analyst (tolerates 409 if reusing an existing ADMIN_USER)
-        // 2. Require an existing L3 (anonymous /register is blocked since F1)
+    // 2. Require an existing L3 (anonymous /register is blocked since F1)
     if (!ADMIN_USERNAME || !ADMIN_PASSWORD) {
         throw new Error('Set ADMIN_USER and ADMIN_PASS to an existing L3 analyst (see npm run seed:admin)');
     }
@@ -129,7 +129,11 @@ export function setup() {
             `${API_BASE}/admin/api-keys`,
             JSON.stringify({ consumer_name: `k6-load-${runTag}` }),
             {
-                headers: { 'Content-Type': 'application/json', 'x-csrf-token': post.token, Cookie: cookieHeader },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-csrf-token': post.token,
+                    Cookie: cookieHeader,
+                },
                 tags: { name: 'setup_mint_key' },
             }
         );
