@@ -31,7 +31,14 @@ test:
             - .cache/mongodb-binaries/
     script:
         - npm ci --cache .npm --prefer-offline
-        - npm test
+        - npm run test:coverage
+    coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+    artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
     rules:
         - if: $CI_PIPELINE_SOURCE == "merge_request_event"
         - if: $CI_COMMIT_BRANCH
