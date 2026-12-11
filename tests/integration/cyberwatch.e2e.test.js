@@ -442,7 +442,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             expect(after.body.status).toBe('In Progress');
         });
 
-        test('two concurrent PATCHes with the same __v: exactly one wins, the other gets 409 ', async () => {
+        test('two concurrent PATCHes with the same __v: exactly one wins, the other gets 409', async () => {
             const inc = await createFixtureIncident('Concurrent update fixture');
             const url = `${BASE}/incidents/${inc._id}`;
 
@@ -458,7 +458,7 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
             expect(results.find((r) => r.status === 409).body.error).toMatch(/conflict/i);
         });
 
-        test('PATCH cannot move a Resolved incident to another status (400) ', async () => {
+        test('PATCH cannot move a Resolved incident to another status (400)', async () => {
             const inc = await createFixtureIncident('Resolved terminal fixture');
             const url = `${BASE}/incidents/${inc._id}`;
 
