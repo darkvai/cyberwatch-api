@@ -15,7 +15,11 @@ exports.normalizePayload = (req) => {
     if (payload?.winlog || payload?.host) {
         const code = String(payload.event?.code || payload.winlog?.event_id || '');
         return {
-            hostname: payload.host?.name || payload.host?.hostname || payload.winlog?.computer_name || 'unknown-win-host',
+            hostname:
+                payload.host?.name ||
+                payload.host?.hostname ||
+                payload.winlog?.computer_name ||
+                'unknown-win-host',
             ip_address: payload.host?.ip?.[0] || '0.0.0.0',
             event_type: WIN_EVENT_MAP[code] || payload.event?.action || code || 'WinEvent',
             message: payload.message || 'Windows Event Log Triggered',
