@@ -39,7 +39,7 @@ services:
             - soc-network
 
     backend:
-        image: zeroth01/cyberwatch-api:1.0.2
+        image: zeroth01/cyberwatch-api:1.0.3
         container_name: cyberwatch-api
         restart: always
         ports:
