@@ -1,4 +1,5 @@
 const express = require('express');
+const env = require('./src/config/env');
 const cors = require('cors');
 const parser = require('cookie-parser');
 const mongoose = require('mongoose');
@@ -23,8 +24,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(
     cors({
-        origin: process.env.ORIGIN, // WARNING: Change this to match your frontend's actual URL!
-        credentials: true, // THIS is the magic key that allows cookies to pass
+        origin: env.ORIGIN,
+        credentials: true,
     })
 );
 app.use(parser());
