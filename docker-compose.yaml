@@ -9,7 +9,6 @@ services:
 
         volumes:
             - mongo_data:/data/db
-            - ./mongo-init:/docker-entrypoint-initdb.d:ro
 
         healthcheck:
             test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
@@ -40,7 +39,7 @@ services:
             - soc-network
 
     backend:
-        image: zeroth01/cyberwatch-api:1.0.2
+        image: zeroth01/cyberwatch-api:1.0.3
         container_name: cyberwatch-api
         restart: always
         ports:

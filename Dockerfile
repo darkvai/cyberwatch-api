@@ -20,6 +20,6 @@ USER node
 EXPOSE 5000
 
 HEALTHCHECK --interval=15s --timeout=3s --start-period=15s --retries=3 \
-  CMD node -e "const net = require('net'); const s = net.connect(process.env.PORT || 5000, '127.0.0.1', () => { s.end(); process.exit(0); }); s.on('error', () => process.exit(1));"
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/health" || exit 1
 
 CMD ["node", "server.js"]
