@@ -53,13 +53,14 @@ exports.normalizePayload = (req) => {
         };
     }
 
-    // 3. Fallback to original CyberWatch JSON (Python Agent)
+    // 3. Fallback to original CyberWatch JSON
     return {
         hostname: payload.hostname,
         ip_address: payload.ip_address,
         event_type: payload.event_type,
         message: payload.message,
         severity: payload.severity,
+        command_line: payload.command_line || null,
     };
 };
 

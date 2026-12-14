@@ -22,7 +22,9 @@ const { invalidCsrfTokenError, generateCsrfToken, doubleCsrfProtection } = doubl
 // Wrapper that skips CSRF for stateless M2M Bearer API key ingestion
 const csrfProtection = (req, res, next) => {
     const authHeader = req.headers.authorization || '';
-    if (authHeader.startsWith('Bearer cw_live_')) {
+    const isLogIngestion = req.method === 'POST' && req.path === '/v1/cyberwatch/logs';
+
+    if (isLogIngestion && authHeader.startsWith('Bearer cw_live_')) {
         return next();
     }
     return doubleCsrfProtection(req, res, (err) => {
