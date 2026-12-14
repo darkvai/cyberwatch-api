@@ -9,7 +9,6 @@ services:
 
         volumes:
             - mongo_data:/data/db
-            - ./mongo-init:/docker-entrypoint-initdb.d:ro
 
         healthcheck:
             test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
