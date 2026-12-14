@@ -34,11 +34,11 @@ CyberWatch ingests security logs from Windows endpoints (Winlogbeat via Logstash
 - **Incident lifecycle rules.** Status changes must follow allowed transitions (`Open → In Progress → Escalated → Resolved`; `Resolved` is final). Mongoose optimistic concurrency (`__v`) returns **409 Conflict** when two analysts update the same ticket at once.
 - **SLA deadlines.** Each new ticket gets an automatic `due_at` based on severity (Critical 1 h · High 4 h · Medium 24 h · Low 48 h).
 - **Server-side sessions.** Analysts log in with bcrypt-hashed passwords and receive an opaque, random 256-bit session ID in an **HttpOnly `sid` cookie**. The session lives in Redis for 8 hours, so logout really deletes it.
-- **CSRF protection.** Double-submit CSRF tokens (`csrf-csrf`) are required on every state-changing request made with a session cookie.
+- **CSRF protection.** Double-submit CSRF tokens (`csrf-csrf`) are required on every state-changing request. Only log ingestion (`POST /logs`) with an API key is exempt.
 - **Role-based access control.** Three SOC tiers: L1 views, L2 updates and escalates, and L3 manages analysts and API keys and can delete tickets.
 - **API-key machine authentication.** Log shippers authenticate with `Bearer cw_live_…` keys. Only a SHA-256 hash is stored, the raw key is shown once, and verified keys are cached in Redis with immediate eviction on revocation.
-- **Rate limiting.** Login is limited to 5 attempts per 15 minutes per IP, with counters stored in Redis.
-- **Operations-friendly.** `/health` reports MongoDB and Redis status, OpenAPI docs are served at `/api-docs`, and a GitLab CI pipeline tests the code and publishes the Docker image.
+- **Rate limiting.** Login is limited to 5 attempts per 15 minutes per IP, with counters stored in Redis. The API-key admin routes are limited to 100 requests per 15 minutes per IP.
+- **Operations-friendly.** `/health` reports MongoDB and Redis status, OpenAPI docs are served at `/api-docs`, and a GitLab CI pipeline tests, lints and audits the code, then publishes the Docker image.
 
 ---
 
@@ -79,6 +79,7 @@ Ingestion is synchronous: `POST /logs` responds after the log is stored and corr
 | API docs | OpenAPI 3 via `swagger-ui-express` |
 | Log pipeline | Logstash 8 (Beats input → HTTP output) |
 | Testing | Jest, Supertest, `mongodb-memory-server`, k6 (load) |
+| Code quality | ESLint, Prettier, `npm audit` |
 | Delivery | Docker, Docker Compose, GitLab CI → Docker Hub |
 
 ---
@@ -87,11 +88,12 @@ Ingestion is synchronous: `POST /logs` responds after the log is stored and corr
 
 ```
 cyberwatch-api/
-├── app.js                        # Express app: middleware order, CSRF, routes, 404
-├── server.js                     # Entry point: connects MongoDB, starts the listener
+├── app.js                        # Express app: sanitizeFilter, CORS, CSRF, routes, 404
+├── server.js                     # Entry point: connects MongoDB, starts the listener, graceful shutdown
 ├── Dockerfile                    # Multi-stage, non-root production image
 ├── docker-compose.yaml           # MongoDB + Redis + API + Logstash
-├── .gitlab-ci.yml                # test → build & push image
+├── .gitlab-ci.yml                # test, lint, audit → build & push image
+├── eslint.config.js              # ESLint rules (Prettier: .prettierrc.json)
 ├── logstash/
 │   └── logstash.conf             # Beats :5044 → POST /v1/cyberwatch/logs
 ├── scripts/
@@ -99,7 +101,8 @@ cyberwatch-api/
 │   └── test-endpoints.js         # Manual smoke-test script
 ├── src/
 │   ├── config/
-│   │   ├── NoSQLconnection.js    # Mongoose connection (+ global sanitizeFilter)
+│   │   ├── env.js                # Validates environment variables at startup (Zod)
+│   │   ├── NoSQLconnection.js    # Mongoose connection
 │   │   ├── redis.js              # ioredis client + sliding-window Lua script
 │   │   ├── correlationRules.js   # MITRE ATT&CK detection rules
 │   │   └── swagger.js            # OpenAPI specification
@@ -107,7 +110,7 @@ cyberwatch-api/
 │   ├── middleware/
 │   │   ├── authMiddleware.js     # Redis session check (requireAuth) + RBAC (requireRole)
 │   │   ├── apiAuth.js            # Bearer API-key verification
-│   │   ├── csrf.js               # Double-submit CSRF (skipped for cw_live_ API keys)
+│   │   ├── csrf.js               # Double-submit CSRF (skipped only for API-key POST /logs)
 │   │   ├── inputValidation.js    # Generic Zod validate() middleware
 │   │   └── logValidations.js     # Normalize + validate incoming logs
 │   ├── models/                   # Analyst, ApiKey, Asset, Incident, LogEvent
@@ -125,7 +128,7 @@ cyberwatch-api/
 └── tests/
     ├── helpers/csrf.js           # CSRF token helpers for Supertest
     ├── setupRedis.js             # Redis test-DB setup/teardown
-    ├── unit/                     # ingestion, correlation, incidentService
+    ├── unit/                     # env, ingestion, correlation, incidentService
     ├── integration/              # end-to-end API flow, Redis state layer
     └── load/cyberwatch.k6.js     # k6 load test
 ```
@@ -153,14 +156,18 @@ npm install
 cp .env.example .env
 ```
 
+Then edit `.env`. The API checks these values at startup and exits with a list of the invalid ones. **Replace at least `CSRF_SECRET` and `ORIGIN`**, because their placeholders are rejected.
+
 | Variable | Required | Description |
 |----------|:--------:|-------------|
 | `PORT` | | HTTP port (default `3000`; the Docker setup uses `5000` internally) |
-| `NODE_ENV` | | `development`, `production` or `test` (`production` enables secure cookies) |
-| `MONGO_URI` | ✅ | MongoDB connection string |
-| `REDIS_URL` | ✅ | Redis connection string |
-| `CSRF_SECRET` | ✅ | Long random secret used to sign CSRF tokens |
-| `ORIGIN` | ✅ for browsers | Exact origin of your frontend, e.g. `http://localhost:5173` (needed for credentialed CORS) |
+| `NODE_ENV` | | `development` (default), `production` or `test`. `production` enables secure cookies and makes `MONGO_URI`, `REDIS_URL`, `CSRF_SECRET` and `ORIGIN` mandatory |
+| `MONGO_URI` | in production | MongoDB connection string. Docker Compose sets it for the API container |
+| `REDIS_URL` | in production | Redis connection string. Docker Compose sets it for the API container |
+| `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` | for Docker | MongoDB credentials, applied when the data volume is first created |
+| `REDIS_PASSWORD` | for Docker | Redis password |
+| `CSRF_SECRET` | in production | Random secret used to sign CSRF tokens, at least 32 characters |
+| `ORIGIN` | in production | Frontend URLs allowed to call the API from a browser (CORS), separated by commas, without a trailing slash. Example: `http://localhost:5173,https://soc.example.com`. Default: `http://localhost:3000` |
 | `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` | for seeding | Credentials for the first L3 analyst |
 | `CYBERWATCH_API_KEY` | for Logstash | Ingestion key used by the Logstash container |
 | `REDIS_TEST_DB` | | Redis database index used by the tests (default `1`) |
@@ -173,7 +180,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
 > [!NOTE]
-> Authentication uses Redis sessions, not JWTs, so no JWT secret is needed.
+> Use only letters and digits in the MongoDB and Redis passwords (the command above does). Docker Compose puts them in connection URLs, where characters such as `@`, `:` and `/` would break the address.
 
 ### 3. Start the stack
 
@@ -185,7 +192,27 @@ docker compose up -d
 
 The API is published at **`http://localhost:5500`**. Compose uses the pre-built image `zeroth01/cyberwatch-api` from Docker Hub.
 
+The API container is `healthy` once `/health` confirms that MongoDB and Redis are both up. Logstash waits for this before it starts.
+
 **Local Node.js (API on your machine, databases in Docker):**
+
+MongoDB isn't published on your machine by default. Create a `docker-compose.override.yml` file (ignored by Git) to open its port locally:
+
+```yaml
+services:
+    mongodb:
+        ports:
+            - '127.0.0.1:27017:27017'
+```
+
+In `.env`, include the credentials in both connection strings:
+
+```bash
+MONGO_URI=mongodb://<MONGO_ROOT_USERNAME>:<MONGO_ROOT_PASSWORD>@127.0.0.1:27017/cyberwatch?authSource=admin
+REDIS_URL=redis://:<REDIS_PASSWORD>@127.0.0.1:6379
+```
+
+Then start the databases and the API:
 
 ```bash
 docker compose up -d mongodb redis
@@ -199,7 +226,8 @@ The API is available at **`http://localhost:3000`**.
 `POST /register` requires an L3 session, so the first administrator is created with the seed script. It is idempotent: re-running it skips an existing user.
 
 ```bash
-npm run seed:admin
+docker compose exec backend npm run seed:admin   # Docker
+npm run seed:admin                               # local Node.js
 ```
 
 Further analysts are created by an L3 through `POST /v1/cyberwatch/register`.
@@ -251,6 +279,19 @@ curl -s -X POST $API/logs \
   }'
 ```
 
+Custom agents can send native JSON instead. `command_line` is optional, but the PowerShell and shadow-copy rules need it:
+
+```json
+{
+  "hostname": "pc-01",
+  "ip_address": "10.0.0.5",
+  "event_type": "Process_Creation",
+  "message": "Process started",
+  "severity": "High",
+  "command_line": "powershell.exe -enc SQBFAFgA"
+}
+```
+
 **See the incident** opened by the T1059.001 rule:
 
 ```bash
@@ -294,7 +335,7 @@ All routes are prefixed with `/v1/cyberwatch` unless noted. "Session" means a va
 | `GET`    | `/incidents` | Session (L1+) | List all incidents |
 | `GET`    | `/incidents/:id` | Session (L1+) | Get one incident |
 | `POST`   | `/incidents` | Session (L1+) | Create a manual incident (`title`, `description`, `severity`, `tags`) |
-| `PATCH`  | `/incidents/:id` | Session (L2+) | Update status (send `__v` for conflict detection) |
+| `PATCH`  | `/incidents/:id` | Session (L2+) | Update the `status` (send `__v` for conflict detection) |
 | `PUT`    | `/incidents/:id/escalate` | Session (L2+) | Escalate with an `escalation_reason` |
 | `DELETE` | `/incidents/:id` | Session (L3) | Permanently delete |
 
@@ -337,36 +378,54 @@ Once a ticket is `Resolved`, a new attack on the same asset opens a **new** tick
 
 ```bash
 npm test                                   # all suites (Jest, run in band)
+npm run test:coverage                      # all suites + coverage thresholds (as in CI)
 npx jest tests/unit --verbose              # unit tests only
 npx jest tests/integration --verbose       # integration tests only
+npm run lint                               # ESLint
+npm run format:check                       # Prettier (fix with: npm run format)
 ```
 
-| Suite | What it covers | External dependencies |
-|-------|----------------|-----------------------|
-| `unit/ingestion.test.js` | Winlogbeat / CEF / JSON normalization, severity mapping | None |
-| `unit/correlation.test.js` | Sliding-window thresholds, regex rules, window expiry (fake timers) | Redis |
-| `unit/incidentService.test.js` | Deduplication under concurrency, optimistic locking, status rules, SLA | `mongodb-memory-server` |
-| `integration/cyberwatch.e2e.test.js` | Auth, RBAC, CSRF, API keys, ingestion → incident, lifecycle, logout | Redis + `mongodb-memory-server` |
-| `integration/redis.test.js` | Health, API-key caching and eviction, Lua window reset, login rate limit | Redis + `mongodb-memory-server` |
+| Suite | What it covers |
+|-------|----------------|
+| `unit/env.test.js` | Environment validation, defaults and `ORIGIN` parsing |
+| `unit/ingestion.test.js` | Winlogbeat / CEF / JSON normalization, hostname resolution, severity mapping |
+| `unit/correlation.test.js` | Sliding-window thresholds, regex rules, window expiry (fake timers) |
+| `unit/incidentService.test.js` | Deduplication under concurrency, optimistic locking, status rules, SLA |
+| `integration/cyberwatch.e2e.test.js` | Auth, RBAC, CSRF, API keys, ingestion → incident, lifecycle, logout |
+| `integration/redis.test.js` | Health, API-key caching and eviction, Lua window reset, login rate limit |
 
-> [!NOTE]
-> The tests need a Redis server (`docker compose up -d redis`) and use database index `REDIS_TEST_DB` (default `1`), which they flush. The first run downloads a MongoDB binary for `mongodb-memory-server`, and later runs use the cache.
-
-**Load testing** with [k6](https://k6.io/):
+**Every suite needs Redis**, because the shared setup connects to it. The tests use database index `REDIS_TEST_DB` (default `1`) and flush it. Jest doesn't read `.env`, so pass the Redis password yourself:
 
 ```bash
-k6 run -e BASE_URL=http://localhost:5500 tests/load/cyberwatch.k6.js
+docker compose up -d redis
+REDIS_URL=redis://:<REDIS_PASSWORD>@127.0.0.1:6379 npm test
+```
+
+In PowerShell:
+
+```powershell
+$env:REDIS_URL = 'redis://:<REDIS_PASSWORD>@127.0.0.1:6379'; npm test
+```
+
+MongoDB runs in memory through `mongodb-memory-server`. The first run downloads its binary, and later runs use the cache.
+
+**Load testing** with [k6](https://k6.io/) needs an existing L3 analyst, such as the seeded admin:
+
+```bash
+k6 run -e BASE_URL=http://localhost:5500 -e ADMIN_USER=<username> -e ADMIN_PASS=<password> tests/load/cyberwatch.k6.js
 ```
 
 ---
 
 ## CI/CD
 
-The GitLab pipeline (`.gitlab-ci.yml`) runs on every push:
+The GitLab pipeline (`.gitlab-ci.yml`) runs on every push. The image is only built if all the `test` stage jobs pass:
 
 | Stage | Job | When | What |
 |-------|-----|------|------|
-| `test` | `test` | Every branch, merge request and tag | `npm ci` + `npm test` on `node:26` with a Redis service |
+| `test` | `test` | Every branch, merge request and tag | `npm run test:coverage` on `node:26` with a Redis service; fails below the coverage thresholds |
+| `test` | `lint` | Every branch, merge request and tag | `npm run lint` and `npm run format:check` |
+| `test` | `audit` | Every branch and tag | `npm audit` on production dependencies; fails on high or critical vulnerabilities |
 | `build` | `build_image` | `main` and `vX.Y.Z` tags | Builds and pushes the image to Docker Hub |
 
 Image tags: `main-<short-sha>` for commits on `main`; `X.Y.Z` and `latest` for `vX.Y.Z` git tags. The pipeline needs `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (masked) as CI/CD variables.
@@ -394,7 +453,8 @@ Windows event IDs mapped by the normalizer: `4625` → `Auth_Failure`, `4688` / 
 ## Documentation
 
 - [`CYBERWATCH_TECHNICAL_ANALYSIS.md`](CYBERWATCH_TECHNICAL_ANALYSIS.md): in-depth architecture review and findings
-- [`ROADMAP.md`](ROADMAP.md): milestones from build to maintenance, with current status
+- [`ROADMAP2.md`](ROADMAP2.md): milestones from build to maintenance, with current status
+- [`CHANGELOG.md`](CHANGELOG.md): notable changes
 - [`CyberWatch.insomnia.json`](CyberWatch.insomnia.json): an Insomnia collection covering every endpoint
 - `/api-docs`: interactive OpenAPI documentation on a running instance
 
@@ -405,7 +465,8 @@ Windows event IDs mapped by the normalizer: `4625` → `Auth_Failure`, `4688` / 
 1. Create a feature branch: `git checkout -b feature/my-feature`
 2. Commit using [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `test:`, `docs:` …)
 3. Push and open a **merge request** against `main`
-4. Make sure the pipeline is green, and add tests for new behaviour
+4. Run `npm run lint` and `npm run format:check`, and add tests for new behaviour
+5. Make sure the pipeline is green
 
 ---
 
