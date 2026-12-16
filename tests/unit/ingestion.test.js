@@ -67,6 +67,32 @@ describe('Log Normalization Business Logic', () => {
         expect(res.severity).toBe('Low');
     });
 
+    test('keeps command_line from native JSON logs', () => {
+        const res = normalizePayload({
+            body: {
+                hostname: 'AGENT-01',
+                ip_address: '192.168.1.10',
+                event_type: 'Process_Creation',
+                message: 'Process started',
+                severity: 'High',
+                command_line: 'powershell -enc SQBFAFgA',
+            },
+        });
+        expect(res.command_line).toBe('powershell -enc SQBFAFgA');
+    });
+
+    test('accepts missing command_line from native JSON logs', () => {
+        const res = normalizePayload({
+            body: {
+                hostname: 'SOURCE-02',
+                ip_address: '192.168.0.9',
+                event_type: 'Failed Authentification',
+                severity: 'Medium',
+            },
+        });
+        expect(res.command_line).toBeNull();
+    });
+
     test('extracts hostname and ip from CEF extension fields', () => {
         const res = normalizePayload({
             body: { raw: 'CEF:0|Palo Alto|PAN-OS|10|Allow|Traffic|3|src=172.16.0.5 shost=WEB-SRV' },

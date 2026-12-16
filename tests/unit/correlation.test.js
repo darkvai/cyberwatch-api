@@ -140,4 +140,44 @@ describe('Correlation Engine Sliding Window', () => {
             expect.objectContaining({ hostname: 'pc-7', assetId })
         );
     });
+    test('triggers T1070.001 immediately when the audit log is cleared', async () => {
+        const log = { _id: 'log-1102', event_type: 'Audit_Log_Cleared' };
+
+        await correlationEngine.evaluate(log, 'asset-logclear');
+
+        expect(incidentService.createOrDedupeSystemIncident).toHaveBeenCalledWith(
+            expect.objectContaining({
+                rule: expect.objectContaining({
+                    id: 'RULE_T1070_001_LOG_CLEAR',
+                    severity: 'Critical',
+                    assignedTier: 'L3',
+                }),
+            })
+        );
+    });
+    test('triggers T1046 on the 10th Firewall_Deny within 1 minute', async () => {
+        const assetId = 'asset-scan-1';
+        const log = { event_type: 'Firewall_Deny' };
+
+        for (let i = 0; i < 9; i++) {
+            await correlationEngine.evaluate({ ...log, _id: `log-scan-${i}` }, assetId);
+        }
+        expect(incidentService.createOrDedupeSystemIncident).not.toHaveBeenCalled();
+
+        await correlationEngine.evaluate({ ...log, _id: `log-scan-9` }, assetId);
+        expect(incidentService.createOrDedupeSystemIncident).toHaveBeenCalledTimes(1);
+    });
+
+    test('dont trigger T1046 on the 10th Firewall_Deny over 1 minute', async () => {
+        const assetId = 'asset-scan-2';
+        const log = { event_type: 'Firewall_Deny' };
+
+        for (let i = 0; i < 9; i++) {
+            await correlationEngine.evaluate({ ...log, _id: `log-scan-${i}` }, assetId);
+        }
+        expect(incidentService.createOrDedupeSystemIncident).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(61 * 1000);
+        await correlationEngine.evaluate({ ...log, _id: `log-scan-9` }, assetId);
+        expect(incidentService.createOrDedupeSystemIncident).not.toHaveBeenCalled();
+    });
 });

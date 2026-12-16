@@ -105,6 +105,24 @@ describe('CyberWatch API — End-to-End (Supertest)', () => {
         });
     });
 
+    test('a cw_live_ Bearer header does not skip CSRF outside POST /logs', async () => {
+        const res = await request(app)
+            .post(`${BASE}/incidents/665a1b2c3d4e5f6a7b8c9d0e`)
+            .set('Authorization', 'Bearer cw_live_some_key')
+            .send({ status: 'Resolved' });
+
+        expect(res.status).toBe(403);
+        expect(res.body.error).toBe('Invalid or missing CSRF token');
+    });
+    test('a cw_live_ Bearer header does not skip CSRF delete /incidents/:id', async () => {
+        const res = await request(app)
+            .delete(`${BASE}/incidents/:${createdIncidentId}`)
+            .set('Authorization', 'Bearer cw_live_some_key');
+
+        expect(res.status).toBe(403);
+        expect(res.body.error).toBe('Invalid or missing CSRF token');
+    });
+
     // ── 1. Authentication & RBAC ──────────────────────────────────────────
     describe('Authentication & RBAC', () => {
         test('POST /register rejects anonymous callers (401) — F1 regression', async () => {
