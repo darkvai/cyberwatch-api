@@ -3,7 +3,9 @@ node_modules/
 app-env/
 __pycache__/
 .DS_Store
-.env# ========================
+.env
+
+# ========================
 # 1. Node.js & Dependencies
 # ========================
 node_modules/
@@ -72,3 +74,11 @@ dist/
 build/
 .docker/
 docker-compose.override.yml
+
+# ========================
+# 7. Local planning notes (kept on disk, not in the repo)
+# ========================
+CHANGELOG.md
+CYBERWATCH_TECHNICAL_ANALYSIS.md
+ROADMAP.md
+ROADMAP2.md

@@ -457,9 +457,6 @@ Windows event IDs mapped by the normalizer: `4625` → `Auth_Failure`, `4688` / 
 ## Documentation
 
 - [`docs/arch/`](docs/arch/README.md): architecture views (context, functional, information, concurrency) and their diagrams
-- [`CYBERWATCH_TECHNICAL_ANALYSIS.md`](CYBERWATCH_TECHNICAL_ANALYSIS.md): in-depth architecture review and findings
-- [`ROADMAP2.md`](ROADMAP2.md): milestones from build to maintenance, with current status
-- [`CHANGELOG.md`](CHANGELOG.md): notable changes
 - [`CyberWatch.insomnia.json`](CyberWatch.insomnia.json): an Insomnia collection covering every endpoint
 - `/api-docs`: interactive OpenAPI documentation on a running instance
 
