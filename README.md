@@ -14,6 +14,8 @@
 
 CyberWatch ingests security logs from Windows endpoints (Winlogbeat via Logstash), firewalls (CEF) and custom agents, and normalizes them into a single schema. It then runs each log through a MITRE ATT&CK-mapped correlation engine, which automatically opens and deduplicates incident tickets for a tiered (L1/L2/L3) analyst team.
 
+📐 **[Architecture documentation](docs/arch/README.md):** context, functional, information and concurrency views, with diagrams, the key design decisions and their trade-offs.
+
 ---
 
 ## Key Features
@@ -62,6 +64,8 @@ flowchart LR
 ```
 
 Ingestion is synchronous: `POST /logs` responds after the log is stored and correlated. A correlation error is logged but doesn't reject the log.
+
+This is an overview. The [architecture documentation](docs/arch/README.md) describes each part in detail: functional elements, data model and incident lifecycle, and how concurrent requests are kept consistent.
 
 ---
 
@@ -452,6 +456,7 @@ Windows event IDs mapped by the normalizer: `4625` → `Auth_Failure`, `4688` / 
 
 ## Documentation
 
+- [`docs/arch/`](docs/arch/README.md): architecture views (context, functional, information, concurrency) and their diagrams
 - [`CYBERWATCH_TECHNICAL_ANALYSIS.md`](CYBERWATCH_TECHNICAL_ANALYSIS.md): in-depth architecture review and findings
 - [`ROADMAP2.md`](ROADMAP2.md): milestones from build to maintenance, with current status
 - [`CHANGELOG.md`](CHANGELOG.md): notable changes
